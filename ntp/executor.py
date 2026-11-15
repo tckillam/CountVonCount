@@ -1,0 +1,133 @@
+"""NTP inference: Algorithm 1 of the paper, i.e. the recursive call-stack interpreter.
+
+    function RUN(i, psi)
+        while r < alpha:
+            k, r <- f_CN(c, p, s);  psi2 <- f_TSI(psi, p, s)
+            i2 <- argmax_j M_key[j] . k
+            if i2 is primitive: RUN_API(i2, decoded args)
+            else:               RUN(i2, psi2)
+
+The simulator is abstracted behind `RobotAPI`; the MuJoCo environment just has to implement it.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Protocol
+
+import numpy as np
+import torch
+
+from .memory import Memory, NullMemory
+from .model import NTP, decode_scope
+from .programs import ProgramSet
+
+
+class RobotAPI(Protocol):
+    def observe(self) -> np.ndarray:
+        """Current observation frame (same layout as the training frames)."""
+
+    def call(self, api: str, args: dict[str, Any]) -> np.ndarray | None:
+        """Execute one primitive. Optionally return the (k, D) memory frames seen while it ran;
+        if None, the executor uses `memory_frame()` after the call (or `observe()`)."""
+
+
+@dataclass
+class TraceStep:
+    depth: int
+    program: str
+    window: tuple[int, int]
+    output: str
+    eop: float
+    args: dict[str, Any] | None = None
+    child_window: tuple[int, int] | None = None
+
+
+@dataclass
+class ExecutionResult:
+    trace: list[TraceStep] = field(default_factory=list)
+    api_calls: list[tuple[str, dict]] = field(default_factory=list)
+    aborted: str | None = None      # reason, if a budget was exhausted
+
+
+class _Abort(Exception):
+    pass
+
+
+class NTPExecutor:
+    def __init__(self, model: NTP, programs: ProgramSet, memory: Memory | None = None,
+                 eop_threshold: float = 0.5, max_depth: int = 8, max_steps_per_call: int = 50,
+                 max_api_calls: int = 500, device: str | torch.device = "cpu"):
+        self.model = model.eval().to(device)
+        self.programs = programs
+        self.memory = memory or NullMemory()
+        self.alpha = eop_threshold
+        self.max_depth, self.max_steps, self.max_api = max_depth, max_steps_per_call, max_api_calls
+        self.device = device
+        # The root is only ever entered from outside, never called by the network
+        self._forbidden = torch.zeros(len(programs), dtype=torch.bool)
+        self._forbidden[programs.root_id] = True
+
+    @torch.no_grad()
+    def run(self, robot: RobotAPI, spec: np.ndarray, program: str | None = None) -> ExecutionResult:
+        """Execute `program` (default: the root) on `robot`, given demo frames `spec` (T, F).
+
+        `spec` must already be subsampled with the same stride used in training.
+        """
+        self.robot, self.result = robot, ExecutionResult()
+        self.spec = torch.as_tensor(np.asarray(spec, np.float32), device=self.device)
+        self.memory.reset(self._memory_frame())
+        try:
+            self._run(self.programs.id(program or self.programs.root), (0, len(spec) - 1), 0)
+        except _Abort as e:
+            self.result.aborted = str(e)
+        return self.result
+
+    # --------------------------------------------------------------------------------------------
+    def _memory_frame(self) -> np.ndarray:
+        fn = getattr(self.robot, "memory_frame", None)
+        return np.asarray(fn() if fn else self.robot.observe(), np.float32)
+
+    def _step(self, pid: int, window: tuple[int, int]) -> dict:
+        a, b = window
+        spec = self.spec[a:b + 1][None]
+        out = self.model(
+            program=torch.tensor([pid], device=self.device),
+            spec=spec, spec_mask=torch.ones(spec.shape[:2], dtype=torch.bool, device=self.device),
+            state=torch.as_tensor(self.robot.observe(), dtype=torch.float32, device=self.device)[None],
+            context=torch.as_tensor(self.memory.read(), device=self.device)[None]
+            if self.model.context_encoder is not None else None)
+        return {k: (v[0] if torch.is_tensor(v) else {n: t[0] for n, t in v.items()})
+                for k, v in out.items()}
+
+    def _run(self, pid: int, window: tuple[int, int], depth: int):
+        if depth > self.max_depth:
+            raise _Abort(f"max depth {self.max_depth} exceeded")
+        name = self.programs.name(pid)
+        for _ in range(self.max_steps):
+            out = self._step(pid, window)
+            nxt = int(out["prog_logits"].masked_fill(self._forbidden.to(self.device), -1e9).argmax())
+            eop = float(torch.sigmoid(out["eop_logit"]))
+            step = TraceStep(depth, name, window, self.programs.name(nxt), eop)
+            self.result.trace.append(step)
+
+            if self.programs.is_primitive(nxt):
+                heads = {n: (l.argmax() if self.programs.arg_heads()[n].kind == "cat" else l.cpu())
+                         for n, l in out["arg_logits"].items()}
+                args = self.programs.decode_args(nxt, heads)
+                step.args = args
+                api = self.programs.name(nxt)
+                if len(self.result.api_calls) >= self.max_api:
+                    raise _Abort(f"max API calls {self.max_api} exceeded")
+                frames = self.robot.call(api, args)
+                self.result.api_calls.append((api, args))
+                frames = self._memory_frame()[None] if frames is None else np.asarray(frames, np.float32)
+                self.memory.update(frames, api, args)
+            else:
+                st, ed = decode_scope(out["scope_logits"], window[1] - window[0] + 1)
+                child = (window[0] + st, window[0] + ed)
+                step.child_window = child
+                self._run(nxt, child, depth + 1)
+
+            if eop >= self.alpha:
+                return
+        raise _Abort(f"{name} did not return within {self.max_steps} steps")
