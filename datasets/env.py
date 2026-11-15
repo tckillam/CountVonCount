@@ -92,8 +92,14 @@ class Primitives:
 
 # Test stacking cube A on cube B
 if __name__ == "__main__":
-    env = make_env("Stack", render=False)
-    p = Primitives(env, render=False)
+    import argparse
+
+    ap = argparse.ArgumentParser(description="Scripted pick-and-stack of cube A onto cube B.")
+    ap.add_argument("--render", action="store_true", help="open the MuJoCo viewer")
+    args = ap.parse_args()
+
+    env = make_env("Stack", render=args.render)
+    p = Primitives(env, render=args.render)
 
     obs = p.reset()
     a_pos = np.array(obs["cubeA_pos"])
@@ -103,3 +109,5 @@ if __name__ == "__main__":
     p.place(b_pos + [0, 0, 0.045])  # Cube height above B's center
 
     print("Success:", env._check_success())
+    if args.render:
+        input("Press Enter to close the viewer...")
