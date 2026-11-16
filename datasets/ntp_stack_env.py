@@ -1,4 +1,4 @@
-﻿﻿"""
+"""
 ntp_stack_env.py: 8-cube NTP block-stacking environment for robosuite + Sawyer.
 
 Scene layout (cube size, workspace) and tasks come from stack_2000.json.
@@ -13,15 +13,17 @@ from robosuite.models.objects import BoxObject
 from robosuite.models.tasks import ManipulationTask
 from robosuite.utils.observables import Observable, sensor
 
-from datasets.ntp_stack_tasks import load_task_file, sample_layout, check_constraints
+from sawyer_fix import SawyerShoulderFix
+
+from ntp_stack_tasks import load_task_file, sample_layout, check_constraints
 
 PALETTE = [(0.9, 0.1, 0.1, 1), (0.1, 0.3, 0.9, 1), (0.1, 0.7, 0.2, 1), (0.95, 0.85, 0.1, 1),
            (0.6, 0.2, 0.8, 1), (0.95, 0.5, 0.1, 1), (0.1, 0.8, 0.8, 1), (0.9, 0.4, 0.7, 1)]
 
 
-class NTPStackEnv(ManipulationEnv):
+class NTPStackEnv(SawyerShoulderFix, ManipulationEnv):
     def __init__(self, task_file, min_sep=0.10, margin=0.03, workspace_scale=1.0,
-                 random_yaw=False, **kwargs):
+                 random_yaw=False, use_object_obs=True, **kwargs):
         # Everything _load_model needs must exist BEFORE super().__init__
         self.spec = load_task_file(task_file)
         self.tasks = {t["id"]: t for t in self.spec["tasks"]}
@@ -35,6 +37,7 @@ class NTPStackEnv(ManipulationEnv):
         self.table_full_size = (0.8, 0.8, 0.05)
         self.table_offset = np.array((0, 0, 0.8))
         self.task = None
+        self.use_object_obs = use_object_obs
         kwargs.setdefault("robots", "Sawyer")
         super().__init__(**kwargs)
 
@@ -71,7 +74,7 @@ class NTPStackEnv(ManipulationEnv):
         for name in self.cubes:
             def make(nm):
                 @sensor(modality="object")
-                def fn():
+                def fn(obs_cache):
                     return np.array(self.sim.data.body_xpos[self.body_id[nm]])
                 fn.__name__ = f"{nm}_pos"
                 return fn

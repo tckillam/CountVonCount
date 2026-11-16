@@ -38,6 +38,11 @@ dependencies = [
     { name = "robosuite" },
 ]
 
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "h5py", specifier = ">=3.10" },
@@ -45,6 +50,9 @@ requires-dist = [
     { name = "numpy", specifier = ">=1.26" },
     { name = "robosuite", specifier = ">=1.5" },
 ]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=8" }]
 
 [[package]]
 name = "daqp"

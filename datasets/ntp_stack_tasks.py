@@ -1,4 +1,4 @@
-﻿"""
+"""
 ntp_stack_tasks.py: simulator-independent helpers for stack_2000.json.
 """
 import json

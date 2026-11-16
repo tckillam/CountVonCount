@@ -1,12 +1,16 @@
 import numpy as np
 import robosuite as suite
+from robosuite.environments.base import REGISTERED_ENVS
+
+from sawyer_fix import SawyerShoulderFix
 
 
 # Set up simulation environment with MuJoCo and Sawyer arm
 def make_env(env_name="Stack", render=False, cameras=("agentview",), img_size=256):
     ctrl = suite.load_composite_controller_config(controller="BASIC")
-    env = suite.make(
-        env_name,
+    # Built-in robosuite env with the Sawyer shoulder fix mixed in (see sawyer_fix.py)
+    env_cls = type(f"{env_name}ShoulderFix", (SawyerShoulderFix, REGISTERED_ENVS[env_name]), {})
+    env = env_cls(
         robots="Sawyer",
         controller_configs=ctrl,
         has_renderer=render,

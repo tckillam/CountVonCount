@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Push button for the VLA-REPLICA "press the button n times" task.
+     A heavy base with a sprung cap on a vertical slide joint: pressing pushes the cap down,
+     releasing lets the spring return it, so the scene looks identical before and after a press. -->
+<mujoco model="button">
+  <worldbody>
+    <body>
+      <body name="object">
+        <geom name="base" type="box" size="0.04 0.04 0.012" pos="0 0 0.012" mass="0.5"
+              friction="1 0.005 0.0001" rgba="0.92 0.92 0.92 1" group="0"/>
+        <body name="cap" pos="0 0 0.024">
+          <joint name="press" type="slide" axis="0 0 1" limited="true" range="-0.012 0"
+                 stiffness="250" springref="0.006" damping="4" armature="0.001"/>
+          <geom name="cap" type="cylinder" size="0.026 0.008" pos="0 0 0.008" mass="0.03"
+                friction="1 0.005 0.0001" rgba="0.9 0.25 0.1 1" group="0"/>
+        </body>
+      </body>
+      <site name="bottom_site" pos="0 0 0" rgba="0 0 0 0" size="0.005"/>
+      <site name="top_site" pos="0 0 0.04" rgba="0 0 0 0" size="0.005"/>
+      <site name="horizontal_radius_site" pos="0.057 0 0" rgba="0 0 0 0" size="0.005"/>
+    </body>
+  </worldbody>
+</mujoco>

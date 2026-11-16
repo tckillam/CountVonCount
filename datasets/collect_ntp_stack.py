@@ -1,4 +1,4 @@
-﻿"""
+"""
 collect_ntp_stack.py: generate NTP block-stacking demos from stack_2000.json.
 
   python collect_ntp_stack.py --tasks stack_2000.json --split train --out stack_train.h5
@@ -16,8 +16,8 @@ import numpy as np
 import h5py
 
 from collect import TracedPrimitives, expert_stack, save_episode
-from datasets.ntp_stack_env import NTPStackEnv
-from datasets.ntp_stack_tasks import load_task_file, make_split, task_to_expert_spec
+from ntp_stack_env import NTPStackEnv
+from ntp_stack_tasks import load_task_file, make_split, task_to_expert_spec
 
 TABLE_Z = 0.8
 SAFE_Z = TABLE_Z + 0.28  # TUNE: carried cube bottom must clear a 4-cube tower (0.20 m)
