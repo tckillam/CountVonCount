@@ -3,7 +3,7 @@ name = "countvoncount"
 version = "0.1.0"
 description = "Expert demonstration collection (robosuite / MuJoCo, Sawyer) for NTP + EvoMem-VLA counting tasks"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.10,<3.14"
 dependencies = [
     "robosuite>=1.5",
     "mujoco>=3.2.3,<3.3",  # >=3.3 rejects the Sawyer head mesh in robosuite 1.5.1 ("mesh volume is too small")

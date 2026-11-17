@@ -7,6 +7,7 @@ Success = every end_constraint (src on_top target) holds.
 """
 import numpy as np
 
+from robosuite_compat import suite as _suite
 from robosuite.environments.manipulation.manipulation_env import ManipulationEnv
 from robosuite.models.arenas import TableArena
 from robosuite.models.objects import BoxObject

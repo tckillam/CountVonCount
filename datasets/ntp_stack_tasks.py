@@ -20,9 +20,29 @@ def make_split(spec, n_train=1000, seed=0):
     return {"seed": seed, "train": train, "test": test}
 
 
+def order_goals(goals):
+    """Stable topological sort of [(top, bottom), ...] so the expert never has to pick a cube
+    that already has something on it, and never stacks onto a cube that still has to move.
+    (top, bottom) is ready when: nothing has been placed on `top` yet, and `bottom` is not itself
+    waiting to be moved. A file that is already bottom-up comes back unchanged."""
+    pending, out, covered = list(goals), [], set()
+    while pending:
+        pending_src = {t for t, _ in pending}
+        for g in pending:
+            top, bottom = g
+            if top not in covered and (bottom not in pending_src or bottom == top):
+                break
+        else:                       # cycle / malformed: fall back to the given order
+            g = pending[0]
+        pending.remove(g)
+        out.append(g)
+        covered.add(g[1])
+    return out
+
+
 def task_to_expert_spec(task):
-    """[(top, bottom), ...] in the order given (the file's order is bottom-up)."""
-    return [(g["src"], g["target"]) for g in task["goals"]]
+    """[(top, bottom), ...], reordered if needed so every goal is executable (see order_goals)."""
+    return order_goals([(g["src"], g["target"]) for g in task["goals"]])
 
 
 def is_on_top(p_src, p_tgt, cube=0.05, xy_tol=0.03, dz_tol=0.01):

@@ -19,14 +19,20 @@ class TracedPrimitives(Primitives):
     """Primitives that record a program trace and (obs_t, action_t) pairs."""
 
     def __init__(self, env, obj_keys, camera="agentview", save_images=True,
-                 safe_z=None, mode_offsets=None):
-        """safe_z: world-frame height used by move_to(obj, "safe") for collision-free
-        transit over tall towers (None = old behavior). mode_offsets overrides MOVE_MODES."""
+                 safe_z=None, mode_offsets=None, safe_clearance=None, fine_tol=0.005):
+        """safe_z: world-frame height used by move_to(obj, "safe") for collision-free transit
+        (None = old behavior, no safe mode).
+        safe_clearance: if set, the safe height becomes dynamic:
+            max(safe_z, tallest *other* cube centre + safe_clearance)
+        so transit always clears the tallest tower currently on the table (safe_z is then a floor).
+        mode_offsets overrides MOVE_MODES. fine_tol: tolerance for the final grasp / stack moves."""
         super().__init__(env, on_step=None)
         self.obj_keys = list(obj_keys)
         self.camera = camera
         self.save_images = save_images
         self.safe_z = safe_z
+        self.safe_clearance = safe_clearance
+        self.fine_tol = fine_tol
         self.modes = {**MOVE_MODES, **(mode_offsets or {})}
         self.timeouts = 0  # move_to calls that hit max_steps
         self._reset_trace()
@@ -34,6 +40,7 @@ class TracedPrimitives(Primitives):
     # Trace bookkeeping
     def _reset_trace(self):
         self.timeouts = 0
+        self.held, self.held_offset = None, np.zeros(3)
         self.events, self.stack = [], []
         self.log = {"action": [], "eef_pos": [], "grip": [], "obj_pos": [], "prog_id": []}
         if self.save_images:
@@ -84,15 +91,39 @@ class TracedPrimitives(Primitives):
         self.n_steps = self.t
         self._record(np.zeros(7))
 
+    # Helpers for tall-tower stacking
+    def _safe_height(self):
+        """Transit height. Dynamic when safe_clearance is set: clears the tallest cube that is
+        not currently in the gripper."""
+        z = self.safe_z
+        if self.safe_clearance is not None:
+            others = [self.obs[f"{k}_pos"][2] for k in self.obj_keys if k != self.held]
+            if others:
+                z = max(z, max(others) + self.safe_clearance)
+        return z
+
+    def _measure_held_offset(self):
+        """Where the held cube sits relative to the end effector (xyz). Used to align the CUBE
+        (not the fingertips) over the tower. Zero if the cube is clearly not in the hand."""
+        if self.held is None:
+            self.held_offset = np.zeros(3)
+            return
+        off = np.asarray(self.obs[f"{self.held}_pos"]) - np.asarray(self.eef_pos)
+        self.held_offset = off if np.linalg.norm(off) < 0.05 else np.zeros(3)
+
     # Leaf APIs (NTP: move_to, grip, release)
     def move_to(self, target, mode="above", **kw):
         if isinstance(target, str):
             obj = np.array(self.obs[f"{target}_pos"])
             if mode == "safe":  # Same xy as the object, at the safe height
                 assert self.safe_z is not None, "pass safe_z= to use mode='safe'"
-                pos = np.array([obj[0], obj[1], self.safe_z])
+                pos = np.array([obj[0], obj[1], self._safe_height()])
+                pos[:2] -= self.held_offset[:2]   # put the held cube (not the eef) over the target
+                kw.setdefault("max_steps", 300)   # long lateral / vertical transits
             else:
                 pos = obj + [0, 0, self.modes[mode]]
+                if mode == "stack":
+                    pos = pos - self.held_offset  # held cube centre lands at obj + stack offset
             args = dict(obj=target, mode=mode)
         else:  # Raw xyz (used by the counting tasks)
             pos = np.asarray(target, dtype=float)
@@ -117,21 +148,25 @@ class TracedPrimitives(Primitives):
     def pick(self, obj):
         hi = "safe" if self.safe_z is not None else "above"
         with self.program("pick", obj=obj):
+            self.held, self.held_offset = obj, np.zeros(3)
             self.release()
             if hi == "safe":
                 self.move_to(obj, "safe")  # Lateral transit at safe height
             self.move_to(obj, "above")
-            self.move_to(obj, "at")
+            self.move_to(obj, "at", tol=self.fine_tol)
             self.close_gripper()
             self.move_to(obj, hi)  # Straight up
+            self._measure_held_offset()
 
     def place(self, dest):
         hi = "safe" if self.safe_z is not None else "above"
         with self.program("place", dest=dest):
-            self.move_to(dest, hi)  # Lateral transit with the cube
-            self.move_to(dest, "stack")  # Straight down onto the tower
+            self.move_to(dest, hi)  # Lateral transit with the cube (aligned on the cube)
+            self._measure_held_offset()  # re-measure: cube may have shifted in the hand
+            self.move_to(dest, "stack", tol=self.fine_tol)  # Straight down onto the tower
             self.release()
-            self.move_to(dest, hi)  # Straight up
+            self.held, self.held_offset = None, np.zeros(3)
+            self.move_to(dest, hi)  # Straight up (the placed cube now counts as part of the tower)
 
     def pick_and_place(self, obj, dest):
         with self.program("pick_and_place", obj=obj, dest=dest):
@@ -139,12 +174,16 @@ class TracedPrimitives(Primitives):
             self.place(dest)
 
 
-def expert_stack(p, spec=None):
-    """Root program. spec = list of (top, bottom) pairs, executed in order."""
+def expert_stack(p, spec=None, check=None):
+    """Root program. spec = list of (top, bottom) pairs, executed in order.
+    check(top, bottom) -> bool is called after each pick_and_place; if it returns False the
+    episode is abandoned early (it can't succeed, so don't waste simulation time on it)."""
     spec = spec or [("cubeA", "cubeB")]
     with p.program("block_stacking", spec=spec):
         for top, bottom in spec:
             p.pick_and_place(top, bottom)
+            if check is not None and not check(top, bottom):
+                break
     return spec
 
 
@@ -163,9 +202,12 @@ def save_episode(f, idx, p, spec, seed, success):
 
 
 if __name__ == "__main__":
+    import logging
+    logging.getLogger("robosuite_logs").setLevel(logging.ERROR)  # hide the per-reset warnings
+
     N_EPISODES, OUT = 50, "stack_demos.h5"
     env = make_env("Stack", cameras=("agentview",), img_size=128)
-    p = TracedPrimitives(env, obj_keys=["cubeA", "cubeB"], save_images=True)
+    p = TracedPrimitives(env, obj_keys=["cubeA", "cubeB"], save_images=False)
 
     kept, seed = 0, 0
     with h5py.File(OUT, "w") as f:
@@ -175,6 +217,7 @@ if __name__ == "__main__":
             spec = expert_stack(p)
             p.finalize()
             ok = bool(env._check_success())
+            print(f"seed {seed}: success={ok} steps={p.n_steps} timeouts={p.timeouts}", flush=True)
             if ok:
                 save_episode(f, kept, p, spec, seed, ok)
                 kept += 1

@@ -1,5 +1,5 @@
 import numpy as np
-import robosuite as suite
+from robosuite_compat import suite
 from robosuite.environments.base import REGISTERED_ENVS
 
 from sawyer_fix import SawyerShoulderFix

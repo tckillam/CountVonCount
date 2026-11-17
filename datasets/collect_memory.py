@@ -118,7 +118,7 @@ EXPERTS = {"press_button": expert_press_button, "lift_bowl": expert_lift_bowl,
 # ------------------------------------------------------------------------------------------------
 
 def make_env(task, render=False, images=False, img_size=128, cameras=("agentview",)):
-    import robosuite as suite
+    from robosuite_compat import suite
     ctrl = suite.load_composite_controller_config(controller="BASIC")
     return MemoryTaskEnv(task=task, robots="Sawyer", controller_configs=ctrl,
                          has_renderer=render, has_offscreen_renderer=images, use_camera_obs=images,
