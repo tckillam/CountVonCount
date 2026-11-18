@@ -25,6 +25,94 @@ Remove-Item -Recurse -Force .venv
 uv sync
 ```
 
+### NTP block stacking (8 cubes)
+
+The NTP block-stacking task: 8 cubes, goal towers from `stack_2000.json`, scripted expert with a
+hierarchical program trace (`block_stacking > pick_and_place > pick / place > move_to / grip / release`).
+Success = every `end_constraint` (`src` on top of `target`) holds.
+
+```bash
+cd datasets
+uv run python collect_ntp_stack.py --tasks stack_2000.json --split train --out stack_train.h5
+uv run python collect_ntp_stack.py --tasks stack_2000.json --split test  --out stack_test.h5 --max-tasks 50
+```
+
+- The train/test split of task ids is seeded and written to `stack_split.json` the first time you run
+  the collector; it is reused afterwards so everyone shares one split (default 1000 train, rest test).
+  Delete the file only if you want a new split.
+- Images are off by default (about 49 MB per episode raw). Add `--images` for 128x128 `agentview` frames.
+- Useful flags: `--demos-per-task`, `--max-tasks`, `--min-sep` (minimum cube spacing, default 0.10),
+  `--verbose` (print each failed attempt). The run ends with expert success per number of goals and a
+  `failures by (n_goals, first failed goal idx)` summary.
+
+How the expert stays reliable on tall towers (`collect.py`, `TracedPrimitives`):
+
+- **Dynamic safe height.** `move_to(obj, "safe")` goes to `max(SAFE_Z, tallest other cube + SAFE_CLEARANCE)`,
+  so transit always clears the tallest tower currently on the table (a fixed height cannot work for 8 cubes).
+- **Grasp-offset compensation.** After lifting, the cube's offset from the end effector is measured and the
+  *cube* (not the fingertips) is aligned over the target for transit and the stack descent.
+- **Goal ordering.** `task_to_expert_spec` runs a stable topological sort (`order_goals`) so a cube is never
+  picked after something has been placed on it. A bottom-up file comes back unchanged.
+- **Early abort.** After each `pick_and_place` the placement is verified; a failed episode stops immediately
+  and is not saved.
+
+### HDF5 trace format
+
+All collectors (`collect.py`, `collect_ntp_stack.py`, `collect_memory.py`) write one group `ep_XXXXX` per
+successful episode:
+
+| Key                                                   | Contents                                                                                  |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `action`, `eef_pos`, `grip`, `obj_pos`, `prog_id`      | Per-step logs, length `n_steps + 1` (the last row is the terminal obs with a zero action) |
+| `image`                                               | `agentview` RGB, only with `--images`                                                     |
+| `events/{name,args,parent,depth,start,end}`           | The program call tree in call order; `start`/`end` index the step arrays (`end` exclusive) |
+| attrs                                                 | `seed`, `success`, `spec`, `n_steps`, `obj_keys`, `move_timeouts`, plus task attrs         |
+
+`obj_pos` is `(steps, N, 3)` in the world frame, ordered as `obj_keys`. Stacking logs the 8 cubes. Counting
+tasks log fixed object slots (target object first, then distractor slots); absent slots report (0, 0, 0).
+
+Leaf APIs are `move_to(obj, mode)`, `grip`, `release` (and `home` for the counting tasks). Modes:
+`above`, `at`, `stack`, `safe` (stacking); `press`, `up`, `over`, `shake`, `left_above`, `left_at` (counting).
+
+### Building NTP training samples
+
+`ntp_samples.py` turns a trace file into one sample per program call, as in Fig. 3 of the NTP paper:
+
+```bash
+cd datasets
+uv run python ntp_samples.py stack_train.h5      # writes stack_train_samples.h5 and prints a summary
+```
+
+```python
+from ntp_samples import NTPSamples, collate_pad
+ds = NTPSamples("stack_train_samples.h5")
+loader = torch.utils.data.DataLoader(ds, batch_size=64, shuffle=True, collate_fn=collate_pad)  # numpy -> torch.from_numpy
+```
+
+Each sample contains:
+
+- `spec`: the parent program's demo slice (per-step features), steps `[spec_start, spec_end)`
+- `state`: features at the step where the child call starts
+- `prog_in` / `prog_out`: parent and child program ids (`PROGRAMS` in `ntp_samples.py`)
+- `arg_obj`, `arg_mode`: `move_to` arguments (index into `obj_keys`, index into `MODES`); -1 otherwise
+- `eop`: true on the parent's last child
+- `scope_start`, `scope_end` (+ per-step `scope_labels`): the child's first/last step relative to the slice,
+  i.e. the Start / End / Inside / Outside targets
+
+Conventions to be aware of:
+
+- **Features are gripper-relative:** `[obj_pos_i - eef_pos for each slot (3N), grip command (1)]`, so width
+  `3N + 1` (25 for 8 cubes). Absolute `eef_pos` is stored separately in the samples file.
+- **Zero-length calls are dropped** (a `move_to` already within tolerance takes no steps and has no frames to
+  point at). EOP is computed after dropping.
+- A one-step child has Start == End; `scope_labels` marks it as Start only.
+- One task kind per file. To mix stacking and counting data, build each with the same `pad_objs=N` so the
+  feature widths match; the program and mode vocabularies already cover both.
+- The samples file is state-only. For the EvoMem extension regenerate demos with `--images`; the source demo
+  path is stored in the samples file's `demo_path` attribute, so frames can be looked up by episode and step.
+- `ntp_samples.py` also lists programs and modes for tasks that are not in this repo yet; the extra ids are
+  unused.
+
 ### VLA-REPLICA memory / counting tasks
 
 The three memory tasks from VLA-REPLICA (Table C.1, variants 51-80), in the same Sawyer + table
