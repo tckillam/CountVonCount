@@ -40,10 +40,30 @@ uv run python collect_ntp_stack.py --tasks stack_2000.json --split test  --out s
 - The train/test split of task ids is seeded and written to `stack_split.json` the first time you run
   the collector; it is reused afterwards so everyone shares one split (default 1000 train, rest test).
   Delete the file only if you want a new split.
-- Images are off by default (about 49 MB per episode raw). Add `--images` for 128x128 `agentview` frames.
+- Images are **on** by default: 512x512 `agentview` frames for the DeltaTok memory, about 475 MB per average
+  (~600-step) episode before gzip. Use `--no-images` for a state-only trace or `--img-size` to change the size.
 - Useful flags: `--demos-per-task`, `--max-tasks`, `--min-sep` (minimum cube spacing, default 0.10),
-  `--verbose` (print each failed attempt). The run ends with expert success per number of goals and a
-  `failures by (n_goals, first failed goal idx)` summary.
+  `--n-slots` (object slots, default 8), `--verbose` (print each failed attempt). The run ends with expert
+  success per number of goals and a `failures by (n_goals, first failed goal idx)` summary.
+
+#### Raw-trace format (`collect_ntp_stack.py`)
+
+The stacking collector writes the unified **raw trace** from `DatasetFormatSuggestion.md`. Baseline NTP and
+CountVonCount each build their training samples from it. `T = n_steps`, and every per-step array has `T + 1` rows:
+
+| Key                                                      | Shape / dtype            | Contents                                                                                           |
+| -------------------------------------------------------- | ------------------------ | -------------------------------------------------------------------------------------------------- |
+| `obj_pos`                                              | `(T+1, N, 3)` float32  | World frame, `N = --n-slots` (8), ordered as `obj_keys` (padded slots are `pad<i>`)          |
+| `obj_valid`                                            | `(T+1, N)` bool        | False for padded (absent) slots                                                                    |
+| `eef_pos`, `grip`, `action`                        | float32                  | End-effector xyz, gripper command, 7-D action                                                      |
+| `prog_id`                                              | `(T+1,)` int64         | Program-vocabulary id of the innermost active call (-1 = none). **No longer an event index** |
+| `event_id`                                             | `(T+1,)` int64         | Index into `events/` of the innermost active call (what `prog_id` used to hold)                |
+| `image`                                                | `(T+1, S, S, 3)` uint8 | `agentview` RGB, one gzip chunk per frame                                                        |
+| `events/{name,args,parent,depth,start,end,ok,prog_id}` | one row per call         | `ok` = per-call success flag, `prog_id` = vocabulary id                                        |
+
+File attrs: `format`, `programs` and `modes` (JSON vocabularies from `ntp_samples.py`), `n_slots`, `camera`, `img_size`.
+`ok` means: `move_to` reached its target; `grip` has both fingerpads on the cube; `release` let go of it; `pick` grasped
+and lifted it; `place` / `pick_and_place` left it resting on `dest`; `block_stacking` met every end constraint.
 
 How the expert stays reliable on tall towers (`collect.py`, `TracedPrimitives`):
 
@@ -58,15 +78,15 @@ How the expert stays reliable on tall towers (`collect.py`, `TracedPrimitives`):
 
 ### HDF5 trace format
 
-All collectors (`collect.py`, `collect_ntp_stack.py`, `collect_memory.py`) write one group `ep_XXXXX` per
-successful episode:
+`collect.py` and `collect_memory.py` write one group `ep_XXXXX` per successful episode in the format below.
+(`collect_ntp_stack.py` writes the raw-trace superset described above.)
 
-| Key                                                   | Contents                                                                                  |
-| ----------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `action`, `eef_pos`, `grip`, `obj_pos`, `prog_id`      | Per-step logs, length `n_steps + 1` (the last row is the terminal obs with a zero action) |
-| `image`                                               | `agentview` RGB, only with `--images`                                                     |
-| `events/{name,args,parent,depth,start,end}`           | The program call tree in call order; `start`/`end` index the step arrays (`end` exclusive) |
-| attrs                                                 | `seed`, `success`, `spec`, `n_steps`, `obj_keys`, `move_timeouts`, plus task attrs         |
+| Key                                                         | Contents                                                                                         |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `action`, `eef_pos`, `grip`, `obj_pos`, `prog_id` | Per-step logs, length `n_steps + 1` (the last row is the terminal obs with a zero action)      |
+| `image`                                                   | `agentview` RGB, only with `--images`                                                        |
+| `events/{name,args,parent,depth,start,end}`               | The program call tree in call order; `start`/`end` index the step arrays (`end` exclusive) |
+| attrs                                                       | `seed`, `success`, `spec`, `n_steps`, `obj_keys`, `move_timeouts`, plus task attrs   |
 
 `obj_pos` is `(steps, N, 3)` in the world frame, ordered as `obj_keys`. Stacking logs the 8 cubes. Counting
 tasks log fixed object slots (target object first, then distractor slots); absent slots report (0, 0, 0).
@@ -74,44 +94,53 @@ tasks log fixed object slots (target object first, then distractor slots); absen
 Leaf APIs are `move_to(obj, mode)`, `grip`, `release` (and `home` for the counting tasks). Modes:
 `above`, `at`, `stack`, `safe` (stacking); `press`, `up`, `over`, `shake`, `left_above`, `left_at` (counting).
 
-### Building NTP training samples
+### Building training samples (index cards)
 
-`ntp_samples.py` turns a trace file into one sample per program call, as in Fig. 3 of the NTP paper:
+The raw trace is the single source of truth. `ntp_samples.py` turns it into one **index card** per program call
+(Fig. 3 of the NTP paper). A card only points back into the raw trace. It stores no observation features, so
+baseline NTP and CountVonCount build their own observation views from the same cards when a sample is read:
 
 ```bash
 cd datasets
-uv run python ntp_samples.py stack_train.h5      # writes stack_train_samples.h5 and prints a summary
+uv run python ntp_samples.py stack_train.h5      # writes stack_train_samples.h5 (index cards) and prints a summary
 ```
 
 ```python
-from ntp_samples import NTPSamples, collate_pad
-ds = NTPSamples("stack_train_samples.h5")
-loader = torch.utils.data.DataLoader(ds, batch_size=64, shuffle=True, collate_fn=collate_pad)  # numpy -> torch.from_numpy
+from ntp_samples import NTPSamples, CountVonCountSamples, collate_pad
+
+ntp = NTPSamples("stack_train_samples.h5", spec_stride=1)                 # baseline NTP
+cvc = CountVonCountSamples("stack_train_samples.h5", memory_factory=MyDeltaTokMemory, with_image=False)
+loader = torch.utils.data.DataLoader(ntp, batch_size=64, shuffle=True, collate_fn=collate_pad)  # numpy -> torch.from_numpy
 ```
 
-Each sample contains:
+Card fields (int64, one row per call): `ep_id` (index into `ep_names`), `spec_start` / `spec_end` (the parent's
+window), `state_t`, `prog_in` / `prog_out` (program ids in `PROGRAMS`, never event indices), `eop`,
+`scope_start` / `scope_end` (relative to `spec_start`), `is_api`, `arg_obj` / `arg_mode` (slot id / `MODES` id,
+-1 if absent), `event_in` / `event_out` (join key into the trace's `events/`, e.g. `events/ok`), `depth`,
+`child_idx`, `n_children`. The samples file stores the raw trace's path relative to itself (`trace_file`), so
+keep the two files together or pass `trace_path=` explicitly.
 
-- `spec`: the parent program's demo slice (per-step features), steps `[spec_start, spec_end)`
-- `state`: features at the step where the child call starts
-- `prog_in` / `prog_out`: parent and child program ids (`PROGRAMS` in `ntp_samples.py`)
-- `arg_obj`, `arg_mode`: `move_to` arguments (index into `obj_keys`, index into `MODES`); -1 otherwise
-- `eop`: true on the parent's last child
-- `scope_start`, `scope_end` (+ per-step `scope_labels`): the child's first/last step relative to the slice,
-  i.e. the Start / End / Inside / Outside targets
+| View                     | Observation                                                                                                                 | Programs / args                                                                       | Extras                                                                    |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `NTPSamples`           | `[obj_i - eef (3N), eef xyz, grip]` = **3N + 4** (28 for 8 cubes), zero for invalid slots (same as `ntp/data.py`) | `NTP_PROGRAMS` / `NTP_MODES` (ids match `ntp.programs.block_stacking_programs`) | `spec_stride`                                                           |
+| `CountVonCountSamples` | `spec_obj`/`state_obj` positions + `*_valid` bits, `*_robot` = `[eef, grip]`                                      | `PROGRAMS` / `MODES` (stacking + counting)                                        | `prog_history`, `context` from `memory_factory`, optional `image` |
 
 Conventions to be aware of:
 
-- **Features are gripper-relative:** `[obj_pos_i - eef_pos for each slot (3N), grip command (1)]`, so width
-  `3N + 1` (25 for 8 cubes). Absolute `eef_pos` is stored separately in the samples file.
-- **Zero-length calls are dropped** (a `move_to` already within tolerance takes no steps and has no frames to
-  point at). EOP is computed after dropping.
-- A one-step child has Start == End; `scope_labels` marks it as Start only.
-- One task kind per file. To mix stacking and counting data, build each with the same `pad_objs=N` so the
-  feature widths match; the program and mode vocabularies already cover both.
-- The samples file is state-only. For the EvoMem extension regenerate demos with `--images`; the source demo
-  path is stored in the samples file's `demo_path` attribute, so frames can be looked up by episode and step.
-- `ntp_samples.py` also lists programs and modes for tasks that are not in this repo yet; the extra ids are
-  unused.
+- **Windows are inclusive**, as on the `ntp` branch: `[start, end]`, where `frames[end]` is the state the call left
+  behind (the raw trace has `T + 1` rows, so this frame always exists).
+- **Scope targets are only given for non-API children.** For API children (`move_to`, `grip`, `release`, `home`)
+  `has_scope` is False. Their labels, and padded spec steps, are `IGNORE = -100`, which `cross_entropy` skips.
+- **Spec stride is a view option**, not part of the card. The window is subsampled with its first and last frame
+  kept, and the scope is mapped onto the strided window.
+- **Memory is built when a sample is read, never stored.** `memory_factory()` must follow the `ntp.memory.Memory`
+  protocol (`reset` / `update` / `read`). It is replayed over the episode's API calls, using image frames if the
+  trace has them and state frames otherwise. A sample at `state_t` sees every API call with `end <= state_t`.
+  Replays are cached for a few episodes, so group batches by `ep_id` when memory is expensive.
+- **Zero-length calls are dropped** (a `move_to` already within tolerance takes no steps). EOP is computed after
+  dropping.
+- `PROGRAMS` / `MODES` are the raw-trace vocabularies whose ids are written into trace files. Only ever append to them.
+- Old samples files (baked `features`) are rejected; rebuild them from the raw trace.
 
 ### VLA-REPLICA memory / counting tasks
 

@@ -4,6 +4,7 @@ ntp_stack_env.py: 8-cube NTP block-stacking environment for robosuite + Sawyer.
 Scene layout (cube size, workspace) and tasks come from stack_2000.json.
 Call env.set_task("stack_17") BEFORE env.reset().
 Success = every end_constraint (src on_top target) holds.
+Default camera frames are 512x512 (the raw-trace image size used for the DeltaTok memory tokens).
 """
 import numpy as np
 
@@ -20,6 +21,7 @@ from ntp_stack_tasks import load_task_file, sample_layout, check_constraints
 
 PALETTE = [(0.9, 0.1, 0.1, 1), (0.1, 0.3, 0.9, 1), (0.1, 0.7, 0.2, 1), (0.95, 0.85, 0.1, 1),
            (0.6, 0.2, 0.8, 1), (0.95, 0.5, 0.1, 1), (0.1, 0.8, 0.8, 1), (0.9, 0.4, 0.7, 1)]
+IMG_SIZE = 512
 
 
 class NTPStackEnv(SawyerShoulderFix, ManipulationEnv):
@@ -40,6 +42,8 @@ class NTPStackEnv(SawyerShoulderFix, ManipulationEnv):
         self.task = None
         self.use_object_obs = use_object_obs
         kwargs.setdefault("robots", "Sawyer")
+        kwargs.setdefault("camera_heights", IMG_SIZE)
+        kwargs.setdefault("camera_widths", IMG_SIZE)
         super().__init__(**kwargs)
 
     # Task selection (call BEFORE reset)
@@ -100,6 +104,10 @@ class NTPStackEnv(SawyerShoulderFix, ManipulationEnv):
     # Success
     def cube_positions(self):
         return {n: np.array(self.sim.data.body_xpos[self.body_id[n]]) for n in self.cubes}
+
+    def is_grasping(self, name):
+        """Both fingerpads touch cube `name` (used for the per-call `ok` flag of grip / pick)."""
+        return bool(self._check_grasp(gripper=self.robots[0].gripper, object_geoms=self.cubes[name]))
 
     def _check_success(self):
         if self.task is None:

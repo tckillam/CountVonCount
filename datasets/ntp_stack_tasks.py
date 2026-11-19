@@ -4,6 +4,30 @@ ntp_stack_tasks.py: simulator-independent helpers for stack_2000.json.
 import json
 import numpy as np
 
+# Object slots in the raw trace, shared by every task (stacking has 8 cubes; counting tasks pad up to this).
+N_SLOTS = 8
+
+
+def slot_names(names, n_slots=N_SLOTS):
+    """Slot labels for obj_pos columns: real object names first, then 'pad<i>' for empty slots."""
+    if len(names) > n_slots:
+        raise ValueError(f"{len(names)} objects do not fit in {n_slots} slots")
+    return list(names) + [f"pad{i}" for i in range(len(names), n_slots)]
+
+
+def pad_slots(obj_pos, n_slots=N_SLOTS):
+    """obj_pos (T, N, 3) -> (obj_pos (T, n_slots, 3) float32, obj_valid (T, n_slots) bool).
+    Padded slots are (0, 0, 0) with valid = False."""
+    obj_pos = np.asarray(obj_pos, dtype=np.float32)
+    T, N = obj_pos.shape[:2]
+    if N > n_slots:
+        raise ValueError(f"{N} objects do not fit in {n_slots} slots")
+    out = np.zeros((T, n_slots, 3), np.float32)
+    out[:, :N] = obj_pos
+    valid = np.zeros((T, n_slots), bool)
+    valid[:, :N] = True
+    return out, valid
+
 
 def load_task_file(path):
     with open(path) as f:
