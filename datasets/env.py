@@ -59,14 +59,15 @@ class Primitives:
         return self.obs["robot0_eef_pos"]
 
     # Primitives
-    def move_to(self, target, tol=0.01, max_steps=150, kp=1.5):
+    def move_to(self, target, tol=0.01, max_steps=150, kp=1.5, speed=1.0):
+        """speed scales both the gain and the per-step action limit (0.5 = half speed)."""
         target = np.asarray(target, dtype=float)
         for _ in range(max_steps):
             err = target - self.eef_pos
             if np.linalg.norm(err) < tol:
                 return True
             # Position deltas are in [-1, 1], 1.0 corresponds to 0.05m by default
-            self._step(np.clip(kp * err / self.POS_SCALE, -1, 1))
+            self._step(np.clip(speed * kp * err / self.POS_SCALE, -speed, speed))
         return False  # Timed out
 
     def grasp(self, steps=15):

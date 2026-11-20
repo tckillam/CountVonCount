@@ -7,6 +7,9 @@ collect_ntp.py: generate expert demos for the three NTP tasks (stacking, sorting
   python collect_ntp.py --task sorting  --split test  --out sort_test.h5    --max-tasks 100 --demos-per-task 1
   python collect_ntp.py --task cleanup  --split train --out cleanup_train.h5
 
+  # watch one demo in the MuJoCo viewer (nothing saved)
+  python collect_ntp.py --task sorting --max-tasks 1 --demos-per-task 1 --no-images --render
+
 Program hierarchies (leaf APIs: move_to(obj, mode), grip, release):
   block_stacking -> pick_and_place(obj, dest) -> pick(obj) + place(dest)
   object_sorting -> pick_and_drop(obj, tray)  -> pick(obj) + drop(tray)
@@ -37,7 +40,7 @@ Images are ON by default because the CountVonCount memory (DeltaTok) needs them.
 import argparse
 import json
 import os
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 
 import numpy as np
 import h5py
@@ -61,11 +64,12 @@ ABOVE_TOL = 0.004  # sorting / clean-up: xy alignment over the object before des
 FORMAT = "raw_trace_v1"
 
 
-def make_env(kind, use_images, task_file=None, img_size=IMG_SIZE, cameras=("agentview",), min_sep=None):
+def make_env(kind, use_images, task_file=None, img_size=IMG_SIZE, cameras=("agentview",), min_sep=None,
+             render=False):
     from robosuite_compat import suite
     ctrl = suite.load_composite_controller_config(controller="BASIC")
     return NTPEnv(kind=kind, task_file=task_file, min_sep=min_sep, robots="Sawyer", controller_configs=ctrl,
-                  has_renderer=False, has_offscreen_renderer=use_images,
+                  has_renderer=render, has_offscreen_renderer=use_images,
                   use_camera_obs=use_images, camera_names=list(cameras),
                   camera_heights=img_size, camera_widths=img_size,
                   control_freq=20, horizon=100_000, ignore_done=True)
@@ -249,15 +253,19 @@ def main():
     ap.add_argument("--n-train", type=int, default=None, help="tasks in the train split (not for sorting)")
     ap.add_argument("--demos-per-task", type=int, default=None)
     ap.add_argument("--max-tasks", type=int, default=None)
+    ap.add_argument("--task-id", action="append", help="run only these task ids (repeatable), e.g. cleanup_150")
     ap.add_argument("--min-sep", type=float, default=None,
                     help="min object-centre spacing (default 0.10 stacking, 0.12 otherwise: open fingers reach ~5 cm sideways)")
     ap.add_argument("--verbose", action="store_true", help="print every failed attempt")
     ap.add_argument("--no-images", action="store_true", help="skip agentview frames (state-only trace)")
     ap.add_argument("--img-size", type=int, default=IMG_SIZE)
     ap.add_argument("--n-slots", type=int, default=N_SLOTS, help="object slots (padded with obj_valid=0)")
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--out", help="HDF5 output path (required unless --render)")
+    ap.add_argument("--render", action="store_true", help="open the MuJoCo viewer (--out optional)")
     ap.add_argument("--seed0", type=int, default=0)
     args = ap.parse_args()
+    if not args.out and not args.render:
+        ap.error("--out is required unless --render is given")
     kind, defaults = args.task, DEFAULTS[args.task]
     use_images = not args.no_images
     split_file = args.split_file or defaults["split_file"]
@@ -270,12 +278,14 @@ def main():
         split = default_split(kind, spec, n_train=args.n_train)
         json.dump(split, open(split_file, "w"))
         print(f"wrote {split_file}")
-    ids = split[args.split][: args.max_tasks]
+    ids = args.task_id or split[args.split][: args.max_tasks]
 
-    env = make_env(kind, use_images, task_file=args.tasks, img_size=args.img_size, min_sep=args.min_sep)
+    env = make_env(kind, use_images, task_file=args.tasks, img_size=args.img_size, min_sep=args.min_sep,
+                   render=args.render)
     p = NTPPrimitives(env, obj_keys=env.slots, save_images=use_images,
                       safe_z=SAFE_Z, safe_clearance=SAFE_CLEARANCE,
                       above_tol=None if kind == "stacking" else ABOVE_TOL)
+    p.render = args.render
 
     kept, tried, seed = 0, 0, args.seed0
     fail_by_len = {}
@@ -287,12 +297,13 @@ def main():
         if not ok:
             state["failed"] = src
         return ok
-    with h5py.File(args.out, "w") as f:
+    with (h5py.File(args.out, "w") if args.out else nullcontext()) as f:
         # File-level metadata as attrs only: readers iterate the top-level groups as episodes.
-        f.attrs.update(format=FORMAT, task_kind=kind, root_program=ROOT_PROGRAM[kind],
-                       programs=json.dumps(PROGRAMS), modes=json.dumps(MODES), n_slots=args.n_slots,
-                       camera=p.camera, img_size=args.img_size if use_images else 0,
-                       task_file=os.path.basename(args.tasks) if args.tasks else "")
+        if f is not None:
+            f.attrs.update(format=FORMAT, task_kind=kind, root_program=ROOT_PROGRAM[kind],
+                           programs=json.dumps(PROGRAMS), modes=json.dumps(MODES), n_slots=args.n_slots,
+                           camera=p.camera, img_size=args.img_size if use_images else 0,
+                           task_file=os.path.basename(args.tasks) if args.tasks else "")
         for tid in ids:
             got = 0
             while got < demos_per_task and seed < args.seed0 + 50 * len(ids) * demos_per_task:
@@ -310,10 +321,12 @@ def main():
                 print(f"{tid} seed {seed}: success={ok} goals={len(goals)} steps={p.n_steps} "
                       f"timeouts={p.timeouts}", flush=True)
                 if ok:
-                    ep_spec = dict(task_id=tid, goals=goals, constraints=env.constraints, present=env.present)
-                    g = save_raw_trace(f, kept, p, ep_spec, seed, ok, valid=env.slot_valid, n_slots=args.n_slots)
-                    g.attrs.update(task_id=tid, split=args.split, n_goals=len(goals), task_kind=kind,
-                                   n_graspable=sum(not is_container(n) for n in env.present))
+                    if f is not None:
+                        ep_spec = dict(task_id=tid, goals=goals, constraints=env.constraints, present=env.present)
+                        g = save_raw_trace(f, kept, p, ep_spec, seed, ok, valid=env.slot_valid,
+                                           n_slots=args.n_slots)
+                        g.attrs.update(task_id=tid, split=args.split, n_goals=len(goals), task_kind=kind,
+                                       n_graspable=sum(not is_container(n) for n in env.present))
                     fail_by_len[len(goals)][0] += 1
                     kept += 1
                     got += 1
@@ -331,6 +344,8 @@ def main():
     for n, (ok, tot) in sorted(fail_by_len.items()):
         print(f"  {n} goals: {ok}/{tot} succeeded")
     print("failures by (n_goals, first failed goal idx):", dict(sorted(fail_at.items(), key=str)))
+    if args.render:
+        input("Press Enter to close the viewer...")
 
 
 if __name__ == "__main__":

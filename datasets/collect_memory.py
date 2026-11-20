@@ -63,14 +63,17 @@ class MemoryPrimitives(TracedPrimitives):
 # Experts
 # ------------------------------------------------------------------------------------------------
 
+COUNT_SPEED = 0.5   # the counted motions (press / lift / shake) run at half speed so they read clearly
+
+
 def expert_press_button(p, task):
     with p.program("press_button", n=task.n):
         p.close_gripper()                        # press with closed fingertips
         p.move_to("button", "above")
         for _ in range(task.n):
             with p.program("press"):
-                p.move_to("button", "press", tol=0.004, max_steps=60)
-                p.move_to("button", "above")
+                p.move_to("button", "press", tol=0.004, max_steps=120, speed=COUNT_SPEED)
+                p.move_to("button", "above", speed=COUNT_SPEED)
         p.home()
 
 
@@ -82,8 +85,8 @@ def expert_lift_bowl(p, task):
             p.close_gripper()
         for _ in range(task.n):
             with p.program("lift", obj="bowl"):
-                p.move_to("bowl", "up")
-                p.move_to("bowl", "at", tol=0.005)
+                p.move_to("bowl", "up", speed=COUNT_SPEED)
+                p.move_to("bowl", "at", tol=0.005, speed=COUNT_SPEED)
         p.release()
         p.move_to("bowl", "above")
         p.home()
@@ -99,8 +102,8 @@ def expert_pour_pepper(p, task):
         p.move_to("plate", "over")
         for _ in range(task.n):
             with p.program("shake"):
-                p.move_to("plate", "shake")
-                p.move_to("plate", "over")
+                p.move_to("plate", "shake", speed=COUNT_SPEED)
+                p.move_to("plate", "over", speed=COUNT_SPEED)
         with p.program("place_left"):
             p.move_to("plate", "left_above")
             p.move_to("plate", "left_at", tol=0.005)

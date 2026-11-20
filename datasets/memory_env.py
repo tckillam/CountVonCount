@@ -45,7 +45,7 @@ SHAKE_LO, SHAKE_HI = 0.115, 0.09           # shaker centre height above plate ce
 # Where move_to(obj, mode) sends the end effector, relative to the object's anchor (its position at
 # reset). The end effector point is between the fingertips, so "at" grasps an object at its centre.
 TARGETS = {
-    "button": {"above": (0, 0, BUTTON_CAP_TOP + 0.08), "press": (0, 0, BUTTON_CAP_TOP + 0.002)},
+    "button": {"above": (0, 0, BUTTON_CAP_TOP + 0.08), "press": (0, 0, BUTTON_CAP_TOP - 0.002)},
     "bowl": {"above": (0, 0, 0.10), "at": (0, 0, 0.0), "up": (0, 0, 0.12)},
     "shaker": {"above": (0, 0, 0.12), "at": (0, 0, 0.0)},
     "plate": {"over": (0, 0, 0.14), "shake": (0, 0, 0.065),
