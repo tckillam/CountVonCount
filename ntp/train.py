@@ -180,7 +180,7 @@ def save_checkpoint(path: str, model: NTP, programs: ProgramSet, extra: dict | N
 
 
 def load_checkpoint(path: str, obs_encoder=None, context_encoder=None, map_location="cpu"):
-    ck = torch.load(path, map_location=map_location, weights_only=False)
+    ck = torch.load(path, map_location=map_location, weights_only=True)  # tensors + plain dicts only
     programs = ProgramSet.from_dict(ck["programs"])
     if obs_encoder is None:
         spec = dict(ck["obs_encoder"])
