@@ -121,7 +121,12 @@ def load_h5_episodes(path: str, frame_fn: Callable[..., np.ndarray] = object_sta
             args = [json.loads(a.decode() if isinstance(a, bytes) else a) for a in ev["args"][()]]
             events = [Event(n, a, int(p), int(s), int(e)) for n, a, p, s, e in
                       zip(names, args, ev["parent"][()], ev["start"][()], ev["end"][()])]
-            frames = frame_fn(g["obj_pos"][()], g["eef_pos"][()], g["grip"][()])
+            obj_pos, eef_pos = g["obj_pos"][()], g["eef_pos"][()]
+            # Absent / padded slots: `obj_valid` in raw traces (collect_ntp.py), all-zero positions in the
+            # older format (collect_memory.py). Put them at the gripper so their relative offset is 0.
+            valid = g["obj_valid"][()] if "obj_valid" in g else np.any(obj_pos != 0, axis=-1)
+            obj_pos = np.where(valid[..., None], obj_pos, eef_pos[:, None, :])
+            frames = frame_fn(obj_pos, eef_pos, g["grip"][()])
             episodes.append(Episode(frames, events, task_id=str(g.attrs.get("task_id", key))))
     return episodes, obj_keys or []
 

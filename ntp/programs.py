@@ -171,3 +171,34 @@ def block_stacking_programs(object_names: Sequence[str], modes: Sequence[str] = 
         ],
         root="block_stacking",
     )
+
+
+API_NAMES = ("move_to", "grip", "release", "home")   # robot APIs used by datasets/collect*.py
+
+
+def programs_from_episodes(episodes: Sequence[Any], object_names: Sequence[str],
+                           apis: Sequence[str] = API_NAMES) -> ProgramSet:
+    """Program set covering every call in `episodes` (objects with `.events` of `.name`/`.args`, e.g.
+    ntp.data.Episode), for tasks beyond block stacking (sorting, clean-up, the counting tasks).
+
+    Programs and modes that block_stacking_programs knows keep its order (so stacking data gets the same
+    ids); anything else is appended in first-seen order. `move_to` takes `obj` (one of `object_names`) and
+    `mode`; the other APIs take no arguments.
+    """
+    base = [p.name for p in block_stacking_programs(object_names).programs]
+    seen, modes, roots = [], [], set()
+    for ep in episodes:
+        for e in ep.events:
+            if e.name not in seen:
+                seen.append(e.name)
+            if e.name == "move_to" and e.args.get("mode") is not None and e.args["mode"] not in modes:
+                modes.append(e.args["mode"])
+            if e.parent < 0:
+                roots.add(e.name)
+    if len(roots) != 1:
+        raise ValueError(f"episodes must share one root program, found {sorted(roots)}")
+    names = [n for n in base if n in seen] + [n for n in seen if n not in base]
+    modes = [m for m in MOVE_MODES if m in modes] + [m for m in modes if m not in MOVE_MODES]
+    move_args = (ArgSpec("obj", "cat", tuple(object_names)), ArgSpec("mode", "cat", tuple(modes)))
+    return ProgramSet([ProgramSpec(n, n in apis, move_args if n == "move_to" else ()) for n in names],
+                      root=roots.pop())

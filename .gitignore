@@ -5,3 +5,4 @@ __pycache__/
 .pytest_cache/
 checkpoints/
 MUJOCO_LOG.TXT
+datasets/*.h5

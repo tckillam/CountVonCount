@@ -21,7 +21,7 @@ from torch.utils.data import DataLoader, WeightedRandomSampler
 
 from .data import NTPDataset, build_samples, collate, find_reactive_ambiguities, load_h5_episodes
 from .model import END, NTP, START, FeatureEncoder, NTPConfig, ObjectStateEncoder
-from .programs import ProgramSet, block_stacking_programs
+from .programs import ProgramSet, programs_from_episodes
 
 
 ENCODERS = {"ObjectStateEncoder": ObjectStateEncoder, "FeatureEncoder": FeatureEncoder}
@@ -213,8 +213,9 @@ def main(argv=None):
     args = ap.parse_args(argv)
 
     episodes, obj_names = load_h5_episodes(args.data)
-    programs = block_stacking_programs(obj_names)
+    programs = programs_from_episodes(episodes, obj_names)
     print(f"{len(episodes)} episodes, objects={obj_names}")
+    print(f"programs={[p.name for p in programs.programs]}, modes={list(programs['move_to'].args[1].choices)}")
     samples = build_samples(episodes, programs, args.spec_stride, args.pair)
     amb = find_reactive_ambiguities(episodes, samples)
     if amb:
@@ -228,6 +229,11 @@ def main(argv=None):
     if args.val_data:
         v_eps, v_names = load_h5_episodes(args.val_data)
         assert v_names == obj_names, "train/val object sets differ"
+        v_prog = programs_from_episodes(v_eps, v_names)
+        extra = ({p.name for p in v_prog.programs} - {p.name for p in programs.programs}) | (
+            set(v_prog["move_to"].args[1].choices) - set(programs["move_to"].args[1].choices))
+        if extra:
+            raise SystemExit(f"val data uses programs / modes not in the training data: {sorted(extra)}")
         val_ds = NTPDataset(v_eps, build_samples(v_eps, programs, args.spec_stride, args.pair),
                             programs, args.spec_stride)
     print(f"{len(train_ds)} training samples" + (f", {len(val_ds)} val" if val_ds else ""))

@@ -14,7 +14,7 @@ Program hierarchies (leaf APIs: move_to(obj, mode), grip, release):
   block_stacking -> pick_and_place(obj, dest) -> pick(obj) + place(dest)
   object_sorting -> pick_and_drop(obj, tray)  -> pick(obj) + drop(tray)
   table_cleanup  -> pick_and_place(bowl, bin | previous bowl) ..., then pick_and_drop(fork, top bowl) ...
-    pick  = release, move_to(obj, safe), move_to(obj, above), move_to(obj, at), grip, move_to(obj, safe)
+    pick  = [release if closed], move_to(obj, safe), move_to(obj, above), move_to(obj, at), grip, move_to(obj, safe)
     place = move_to(dest, safe), move_to(dest, stack), release, move_to(dest, safe)
     drop  = move_to(dest, safe), move_to(dest, over),  release, move_to(dest, safe)
 
@@ -26,7 +26,7 @@ episode, T = n_steps, every per-step array has T+1 rows (the last row is the ter
   obj_pos    (T+1, N, 3)         float32  world frame, N = --n-slots (16), ordered as attrs obj_keys
   obj_valid  (T+1, N)            bool     False for padded slots and objects absent from this episode
   eef_pos    (T+1, 3)            float32
-  grip       (T+1,)              float32  gripper command (-1 open, +1 closed)
+  grip       (T+1,)              float32  gripper command in effect before step t (-1 open, +1 closed)
   prog_id    (T+1,)              int64    program-vocabulary id of the innermost active call (-1 = none)
   event_id   (T+1,)              int64    index into events/ of the innermost active call (-1 = none)
   image      (T+1, S, S, 3)      uint8    agentview RGB, S = --img-size (512); omitted with --no-images

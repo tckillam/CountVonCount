@@ -71,9 +71,12 @@ class TracedPrimitives(Primitives):
     # Low-level logging: state before the action
     def _record(self, action):
         obs = self.obs
+        # Gripper command in effect BEFORE this action (the previous action's; open at reset). Logging
+        # self.grip instead would leak the decision: grasp()/release() set it before their first step.
+        grip_state = float(self.log["action"][-1][6]) if self.log["action"] else -1.0
         self.log["action"].append(np.asarray(action, dtype=np.float32).copy())
         self.log["eef_pos"].append(obs["robot0_eef_pos"].copy())
-        self.log["grip"].append(self.grip)
+        self.log["grip"].append(grip_state)
         self.log["obj_pos"].append(np.stack([obs[f"{k}_pos"] for k in self.obj_keys]))
         self.log["prog_id"].append(self.stack[-1] if self.stack else -1)
         if self.save_images:
@@ -149,7 +152,8 @@ class TracedPrimitives(Primitives):
         hi = "safe" if self.safe_z is not None else "above"
         with self.program("pick", obj=obj):
             self.held, self.held_offset = obj, np.zeros(3)
-            self.release()
+            if self.grip > 0:  # Only if closed: a no-op release gives NTP two targets for one input
+                self.release()
             if hi == "safe":
                 self.move_to(obj, "safe")  # Lateral transit at safe height
             self.move_to(obj, "above")

@@ -51,7 +51,7 @@ same raw-trace format (below) with `N = 16` object slots.
 
 Leaf APIs are always `move_to(obj, mode)`, `grip`, `release`. The sub-programs are:
 
-- `pick(obj)`: `release`, `move_to(obj, safe)`, `move_to(obj, above)`, `move_to(obj, at)`, `grip`, `move_to(obj, safe)`
+- `pick(obj)`: `release` (only if the gripper is closed), `move_to(obj, safe)`, `move_to(obj, above)`, `move_to(obj, at)`, `grip`, `move_to(obj, safe)`
 - `place(dest)`: `move_to(dest, safe)`, `move_to(dest, stack)`, `release`, `move_to(dest, safe)`
 - `drop(dest)`: `move_to(dest, safe)`, `move_to(dest, over)`, `release`, `move_to(dest, safe)`
 
@@ -92,7 +92,7 @@ CountVonCount each build their training samples from it. `T = n_steps`, and ever
 | --- | --- | --- |
 | `obj_pos` | `(T+1, N, 3)` float32 | World frame, `N = --n-slots` (16), ordered as `obj_keys`. Each kind has a fixed slot layout: graspable objects first, containers last, then `pad<i>` |
 | `obj_valid` | `(T+1, N)` bool | False for padded slots and for objects absent from the episode |
-| `eef_pos`, `grip`, `action` | float32 | End-effector xyz, gripper command, 7-D action |
+| `eef_pos`, `grip`, `action` | float32 | End-effector xyz, gripper command in effect before the step (`grip[t] = action[t-1][6]`, -1 at reset), 7-D action |
 | `prog_id` | `(T+1,)` int64 | Program-vocabulary id of the innermost active call (-1 = none). **No longer an event index** |
 | `event_id` | `(T+1,)` int64 | Index into `events/` of the innermost active call (what `prog_id` used to hold) |
 | `image` | `(T+1, S, S, 3)` uint8 | `agentview` RGB, one gzip chunk per frame |
