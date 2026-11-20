@@ -1,4 +1,4 @@
-"""Tests for the raw-trace -> index-card pipeline (datasets/ntp_samples.py, ntp_stack_tasks.py).
+"""Tests for the raw-trace -> index-card pipeline (datasets/ntp_samples.py, ntp_tasks.py).
 Uses a small hand-built raw trace, so no simulator is needed."""
 import json
 import os
@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 
 from ntp_samples import (CARD_KEYS, IGNORE, MODES, NTP_MODES, NTP_PROGRAMS, PROG_ID, PROGRAMS,  # noqa: E402
                          SCOPE, CountVonCountSamples, NTPSamples, build_samples_h5, collate_pad, ntp_frames)
-from ntp_stack_tasks import pad_slots, slot_names  # noqa: E402
+from ntp_tasks import pad_slots, slot_names  # noqa: E402
 
 T = 10          # n_steps; per-step arrays have T + 1 rows
 N_REAL, N_SLOTS = 2, 3

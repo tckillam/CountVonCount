@@ -1,6 +1,6 @@
 ﻿"""
-ntp_samples.py: derive training samples from a RAW-TRACE file (see collect_ntp_stack.py and
-DatasetFormatSuggestion.md).
+ntp_samples.py: derive training samples from a RAW-TRACE file (see collect_ntp.py and
+DatasetFormatSuggestion.md). Works for every NTP task (stacking, sorting, cleanup) and any raw trace.
 
 The raw trace is the single source of truth. A samples file holds only INDEX CARDS: one card per program call,
 pointing back into the raw trace. No observation features are baked in. Each model builds its own observation
@@ -45,20 +45,24 @@ import numpy as np
 
 # Raw-trace vocabularies. Ids are written into raw traces, so these lists are APPEND-ONLY.
 PROGRAMS = [
-    # NTP block stacking (collect.py / collect_ntp_stack.py)
+    # NTP block stacking (collect.py / collect_ntp.py)
     "block_stacking", "pick_and_place", "pick", "place", "move_to", "grip", "release",
     # counting tasks (collect_memory.py)
     "press_button", "press", "lift_bowl", "grasp", "lift", "pour_pepper", "shake", "place_left", "home",
+    # NTP object sorting and table clean-up (collect_ntp.py)
+    "object_sorting", "table_cleanup", "pick_and_drop", "drop",
 ]
-MODES = ["above", "at", "stack", "safe",                       # stacking
+MODES = ["above", "at", "stack", "safe",                       # NTP tasks (+ "over" for drop)
          "press", "up", "over", "shake", "left_above", "left_at"]  # counting
 PROG_ID = {p: i for i, p in enumerate(PROGRAMS)}
 MODE_ID = {m: i for i, m in enumerate(MODES)}
 APIS = ("move_to", "grip", "release", "home")   # robot APIs (leaf calls)
 
-# Baseline NTP vocabulary: same order as ntp.programs.block_stacking_programs on the ntp branch
-NTP_PROGRAMS = ["block_stacking", "pick_and_place", "pick", "place", "move_to", "grip", "release"]
-NTP_MODES = ["above", "at", "stack", "safe"]
+# Baseline NTP vocabulary for the three NTP tasks. The first 7 ids match
+# ntp.programs.block_stacking_programs on the ntp branch; sorting / clean-up programs follow.
+NTP_PROGRAMS = ["block_stacking", "pick_and_place", "pick", "place", "move_to", "grip", "release",
+                "object_sorting", "table_cleanup", "pick_and_drop", "drop"]
+NTP_MODES = ["above", "at", "stack", "safe", "over"]
 
 SCOPE = {"start": 0, "end": 1, "inside": 2, "outside": 3}
 IGNORE = -100
