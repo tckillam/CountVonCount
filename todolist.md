@@ -14,7 +14,7 @@ Goal: CountVonCount completes block stacking with results directly comparable to
   - [x] Delta token is 768-d; frame pairs 15 steps apart; note the `[::-1]` flip in `collect.py:80`
   - [x] Keep `DatasetFormatSuggestion.md` as the interface with the dataset colleague
 
-- [x] **2. Set up RS1 and smoke-test the DINO/DeltaTok pipeline (end to end)** — complete 2026-11-20, all 12 real-weight checks PASS
+- [x] **2. Set up RS1 and smoke-test the DINO/DeltaTok pipeline (end to end)** — complete 2026-11-20, all 9 real-weight checks PASS (re-verified on the rebased branch)
   - [x] 2.1 Keep everything local and untracked: append `.venv/`, `weights/`, `hf_cache/`, `pip_cache/`, `tmp/`, `checkpoints/` to `~/marcb/CountVonCount/.git/info/exclude`; verify with `git status --ignored` that none of them would be committed.
   - [x] 2.2 Create the venv inside the clone: `cd ~/marcb/CountVonCount && python3 -m venv .venv && source .venv/bin/activate && pip install --upgrade pip`.
   - [x] 2.3 Install a CUDA PyTorch build for the A4000 (sm_86) plus the DeltaTok dependencies. Done: torch/torchvision/torchaudio 2.10.0/0.25.0/2.10.0 from the cu128 index, with the pinned DeltaTok versions (lightning 2.6.1, transformers 5.0.0, etc.). `decord` was skipped — not needed for still-frame smoke tests.
@@ -31,7 +31,7 @@ Goal: CountVonCount completes block stacking with results directly comparable to
   - [x] 2.14 Visualise: patch cosine-similarity map saved to `results/recon_similarity.png` (RGB head skipped).
   - [x] 2.15 Sanity baseline: naive pooled-difference token mse 0.21727 — learned delta ~100× better.
   - [x] 2.16 Timing: 472 ms/frame-pair on the A4000, peak 3.8 GB VRAM. Full-demo estimate: ~7k pairs ≈ 1 h for the counting demos; the 615k-frame stacking sweep would need batching/selection (todo 5 keeps only needed pairs).
-  - [x] 2.17 Smoke test complete: all 12 checks PASS on real weights; summary in `results/smoke_test.md`.
+  - [x] 2.17 Smoke test complete: all 9 real-weight checks PASS; summary in `results/smoke_test.md`.
   - [ ] 2.18 Final hygiene check: `git status --ignored` shows venv/weights/caches/tmp ignored, and no model or image file is staged. (verify before each push)
 
   **Smoke-test script:** `tools/smoke_test_deltatok.py` — `--stub` mode validates the pipeline
