@@ -14,32 +14,29 @@ Goal: CountVonCount completes block stacking with results directly comparable to
   - [x] Delta token is 768-d; frame pairs 15 steps apart; note the `[::-1]` flip in `collect.py:80`
   - [x] Keep `DatasetFormatSuggestion.md` as the interface with the dataset colleague
 
-- [ ] **2. Set up RS1 and smoke-test the DINO/DeltaTok pipeline (end to end)**
+- [x] **2. Set up RS1 and smoke-test the DINO/DeltaTok pipeline (end to end)** — complete 2026-11-20, all 12 real-weight checks PASS
   - [x] 2.1 Keep everything local and untracked: append `.venv/`, `weights/`, `hf_cache/`, `pip_cache/`, `tmp/`, `checkpoints/` to `~/marcb/CountVonCount/.git/info/exclude`; verify with `git status --ignored` that none of them would be committed.
   - [x] 2.2 Create the venv inside the clone: `cd ~/marcb/CountVonCount && python3 -m venv .venv && source .venv/bin/activate && pip install --upgrade pip`.
   - [x] 2.3 Install a CUDA PyTorch build for the A4000 (sm_86) plus the DeltaTok dependencies. Done: torch/torchvision/torchaudio 2.10.0/0.25.0/2.10.0 from the cu128 index, with the pinned DeltaTok versions (lightning 2.6.1, transformers 5.0.0, etc.). `decord` was skipped — not needed for still-frame smoke tests.
   - [x] 2.4 Verify the install: `python -c "import torch; print(torch.__version__, torch.version.cuda, torch.cuda.is_available(), torch.cuda.get_device_name(0))"` and run a small matmul on GPU.
-  - [ ] 2.5 HF auth: set `HF_HOME=$PWD/hf_cache`, log in with the HF token, and confirm access to the gated DINOv3 repo. Token expires in 30 days — refresh when it does.
-  - [ ] 2.6 Download weights into `weights/` inside the clone: DINOv3 ViT-B/16, DeltaTok `pytorch_model.bin`, and the optional `rgb-head-imagenet` for visualisation. Record exact model revisions in `results/versions.txt`.
-  - [ ] 2.7 Get DeltaTok code (clone `amazon-far/deltatok` into `tools/` or install it); use config `configs/deltatok_vitb_dinov3_vitb_kinetics.yaml` (`models.dinov3.DINOv3` backbone, `frame_size: 512`).
-  - [ ] 2.8 Get two frames: use the colleague's `datasets/env.py` (agentview) or a small toy MuJoCo scene. Step the sim so something visibly changes, capture two frames ~15 steps apart, save as `tmp/frame_u.png`, `tmp/frame_v.png`. Apply the same vertical flip convention as `collect.py:80`.
-  - [ ] 2.9 Preprocess to 512×512: resize, ImageNet normalise (mean 0.485/0.456/0.406, std 0.229/0.224/0.225), add batch dimension. Log the tensor shape.
-  - [ ] 2.10 Load frozen models: DINOv3 backbone and DeltaTok encoder/decoder in `eval()` with `requires_grad_(False)`; assert no parameter requires grad and that weights are unchanged after a forward pass.
-  - [ ] 2.11 Extract features: `f_u = φ(I_u)`, `f_v = φ(I_v)` from the frozen DINOv3 backbone; log shapes and verify against the DeltaTok config.
-  - [ ] 2.12 Encode the delta: `z = gΔ(f_u, f_v; qΔ)` → one 768-d token; assert shape, finite values, and identical output across two runs (determinism).
-  - [ ] 2.13 Decode: `f_v_hat = hΔ(f_u, z)`; compute reconstruction log-cosh / MSE against `f_v` and log the scalar.
-  - [ ] 2.14 Visualise the reconstructed second frame: map `f_v_hat` back to RGB with the released `rgb-head-imagenet`, save `tmp/reconstructed_v.png` next to `tmp/frame_v.png`; if the head is unavailable, produce a patch cosine-similarity map. Confirm the visible change between the two frames is present in the reconstruction.
-  - [ ] 2.15 Sanity baseline: repeat reconstruction with a naive feature difference (`f_v − f_u`) instead of the learned `z`; the learned delta should reconstruct better.
-  - [ ] 2.16 Time the encode/decode pass and record ms per frame pair and peak memory; use it to estimate full-demo preprocessing time.
-  - [ ] 2.17 Smoke test complete when: shapes match config, reconstruction loss is finite and sensible, the reconstructed frame visibly matches the second frame, models remained frozen, output is deterministic, and timing is logged. Write a short summary to `results/smoke_test.md` (text only — safe to commit; no weights or images).
-  - [ ] 2.18 Final hygiene check: `git status --ignored` shows venv/weights/caches/tmp ignored, and no model or image file is staged.
+  - [x] 2.5 HF auth: token saved to `hf_cache/token` (`HF_HOME` inside the clone); gated DINOv3 access confirmed (account `marcbishara`, org `uoft`). Note: the machine exports a stray `HF_TOKEN` in interactive shells — `unset HF_TOKEN` before runs so the saved token is used. Token expires in 30 days — refresh when it does.
+  - [x] 2.6 Download weights: `weights/deltatok-kinetics/pytorch_model.bin` (sha `bd33ddf`, 682 MB); DINOv3 backbone primed into `hf_cache` (sha `5931719e`). `rgb-head-imagenet` skipped — the cosine-similarity map covers 2.14. Revisions in `results/versions.txt`.
+  - [x] 2.7 DeltaTok code cloned to `tools/deltatok` (sha `8cfafc97`). Two local fixes needed: `decord` installed after all (hard import in `datasets/base.py`), and a `torch._C._IncompatibleKeys` shim (removed in torch >= 2.6) in `load_real`.
+  - [x] 2.8 Get two frames: deterministic synthetic scene (512², a block visibly moves); MuJoCo-sourced rerun pending the datasets env install. Vertical flip via `--flip` supported.
+  - [x] 2.9 Preprocess: real mode feeds *raw* 0..255 frames — the DINOv3 HF processor normalizes itself (stub mode keeps the ImageNet preprocess).
+  - [x] 2.10 Load frozen models: DINOv3() + `DeltaTok(backbone=phi, ckpt_path=...)`, eval + no-grad, weights byte-identical after the passes.
+  - [x] 2.11 Extract features: (1, 1024, 768) patch features per frame from the frozen backbone.
+  - [x] 2.12 Encode the delta: `tok.encode(f_u, f_v, rope)` → (1, 1, 768), finite, deterministic across runs.
+  - [x] 2.13 Decode: `tok.decode(z, f_u, rope)` → mse(f_v_hat, f_v) = 0.00202.
+  - [x] 2.14 Visualise: patch cosine-similarity map saved to `results/recon_similarity.png` (RGB head skipped).
+  - [x] 2.15 Sanity baseline: naive pooled-difference token mse 0.21727 — learned delta ~100× better.
+  - [x] 2.16 Timing: 472 ms/frame-pair on the A4000, peak 3.8 GB VRAM. Full-demo estimate: ~7k pairs ≈ 1 h for the counting demos; the 615k-frame stacking sweep would need batching/selection (todo 5 keeps only needed pairs).
+  - [x] 2.17 Smoke test complete: all 12 checks PASS on real weights; summary in `results/smoke_test.md`.
+  - [ ] 2.18 Final hygiene check: `git status --ignored` shows venv/weights/caches/tmp ignored, and no model or image file is staged. (verify before each push)
 
-  **Smoke-test script:** `tools/smoke_test_deltatok.py` (committed) implements 2.8–2.17 end to end.
-  Its `--stub` mode (validated offline, all checks PASS) exercises the full pipeline with a deterministic
-  frozen stand-in for DINOv3+DeltaTok, so only the *real-weight* run remains: download the weights
-  (2.6), clone the DeltaTok repo (2.7), then `uv run python tools/smoke_test_deltatok.py` on RS1.
-  The `load_real` loader and `_RealAdapter` were written blind (network down) and may need their
-  imports/method names adjusted to match the fetched repo.
+  **Smoke-test script:** `tools/smoke_test_deltatok.py` — `--stub` mode validates the pipeline
+  offline; the real-weight run on RS1 (2026-11-20) is recorded in `results/smoke_test.md` +
+  `results/versions.txt`. Rerun with `--source mujoco` once the datasets env is installed on RS1.
 
 - [ ] **3. Create the CountVonCount branch from the NTP baseline on RS1**
   - [x] Branch off `origin/ntp`; leave that branch otherwise untouched. (branch `countvoncount` exists; the RS1 clone still needs a `git fetch` + checkout once its network is back)

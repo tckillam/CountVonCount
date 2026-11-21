@@ -1,0 +1,10 @@
+# Frozen vision stack — exact revisions used by the smoke test (RS1, 2026-11-20)
+
+- DeltaTok repo (`tools/deltatok`, github.com/amazon-far/deltatok): `8cfafc97beda9649f5660536366a0da86821cfc4`
+- DeltaTok checkpoint (`weights/deltatok-kinetics/pytorch_model.bin`, Amazon-FAR/deltatok-kinetics): `bd33ddfef720c5171f5adc0ff0d60ee9ae774de9`
+- DINOv3 backbone (facebook/dinov3-vitb16-pretrain-lvd1689m, gated): `5931719e67bbdb9737e363e781fb0c67687896bc`
+- torch 2.10.0+cu128, transformers 5.0.0, decord 0.6.0 (venv, Python 3.12)
+- GPU: NVIDIA RTX A4000 (sm_86), driver 580.126.09
+- Local patches required: `torch._C._IncompatibleKeys` shim (removed in torch >= 2.6; see
+  `tools/smoke_test_deltatok.py:load_real`), decord installed although only still frames are used
+  (hard import of `datasets/base.py` in the deltatok package)
