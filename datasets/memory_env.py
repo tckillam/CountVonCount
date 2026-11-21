@@ -85,6 +85,11 @@ class MemoryTaskEnv(SawyerShoulderFix, ManipulationEnv):
     def slots(self):
         return slot_names(self.task.task)
 
+    @property
+    def slot_valid(self):
+        """Boolean mask over self.slots (False for absent distractor slots)."""
+        return np.array([name in self.objs for name in self.slots], dtype=bool)
+
     # ------------------------------------------------------------------------------------------
     # Model
     # ------------------------------------------------------------------------------------------
@@ -130,7 +135,6 @@ class MemoryTaskEnv(SawyerShoulderFix, ManipulationEnv):
         self.model = ManipulationTask(mujoco_arena=arena,
                                       mujoco_robots=[r.robot_model for r in self.robots],
                                       mujoco_objects=list(objs.values()))
-
 
     def _setup_references(self):
         super()._setup_references()
@@ -216,6 +220,11 @@ class MemoryTaskEnv(SawyerShoulderFix, ManipulationEnv):
 
     def button_depression(self):
         return float(-self.sim.data.get_joint_qpos(self.press_joint))
+
+    def is_grasping(self, name):
+        if name not in self.objs or name == "button":
+            return False
+        return bool(self._check_grasp(gripper=self.robots[0].gripper, object_geoms=self.objs[name]))
 
     def target_pos(self, obj, mode):
         """World position for move_to(obj, mode): the object's anchor plus a fixed offset."""
