@@ -92,8 +92,14 @@ class MemoryPrimitives(TracedPrimitives):
     def move_to(self, target, mode="above", **kw):
         pos = self.env.target_pos(target, mode)
         eid = len(self.events)
+        pressing = target == "button" and mode == "press"
+        c0 = self.env.press_counter.count if pressing else 0
         with self.program("move_to", obj=target, mode=mode):
             ok = Primitives.move_to(self, pos, **kw)
+        if pressing:
+            # The press target sits just inside the cap, so the arm stalls against it and never "reaches" it.
+            # The move succeeded if the button registered the press.
+            ok = ok or self.env.press_counter.count > c0
         if not ok:
             self.timeouts += 1
         return self._set_ok(eid, ok)
