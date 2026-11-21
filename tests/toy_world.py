@@ -39,6 +39,7 @@ class ToyBlocks:
         self.eef = np.array([0.0, 0.0, SAFE_Z])
         self.grip, self.held = -1.0, None
         self.frames: list[np.ndarray] = []
+        self.states: list[np.ndarray] = []       # raw object positions, for the memory
         self.events: list[dict] = []
         self.stack: list[int] = []
 
@@ -52,6 +53,7 @@ class ToyBlocks:
 
     def _tick(self):
         self.frames.append(self.frame())       # state *before* the step
+        self.states.append(self.pos.copy())    # raw positions, same timestep
 
     @contextmanager
     def program(self, name, **args):
@@ -133,14 +135,18 @@ class ToyBlocks:
 
     def episode(self, task_id=""):
         evs = [Event(e["name"], e["args"], e["parent"], e["start"], e["end"]) for e in self.events]
-        return Episode(np.stack(self.frames), evs, task_id=task_id)
+        return Episode(np.stack(self.frames), evs, task_id=task_id,
+                       states=np.stack(self.states).astype(np.float32))
 
     # RobotAPI -----------------------------------------------------------------------------------
     def observe(self):
         return self.frame()
 
+    def state(self):
+        return self.pos.copy()
+
     def call(self, api, args):
-        n0 = len(self.frames)
+        f0, s0 = len(self.frames), len(self.states)
         if api == "move_to":
             self.move_to(args["obj"], args["mode"])
         elif api == "grip":
@@ -149,7 +155,10 @@ class ToyBlocks:
             self.release()
         else:
             raise ValueError(api)
-        return np.stack(self.frames[n0:] + [self.frame()])
+        from ntp.executor import CallResult
+        return CallResult(frames=np.stack(self.frames[f0:] + [self.frame()]),
+                          states=np.stack(self.states[s0:] + [self.pos.copy()]),
+                          ok=True)
 
 
 def random_task(names, rng, max_pairs=3):

@@ -268,40 +268,49 @@ while the API ran (used by memory). Otherwise the executor reads a frame after t
 
 ---
 
-## 8. Extension point: EvoMem memory
+## 8. Extension point: EvoMem memory (implemented on this branch)
 
 The proposal adds EvoMem-VLA's state-evolution memory as an extra input to the core network
-(proposal Figs. 1 and 2). The hook is already wired through data, model and executor. Plain NTP uses
-`NullMemory` and no context encoder, so the network is exactly the reactive NTP described above.
+(proposal Figs. 1 and 2). Plain NTP uses `NullMemory` and no context encoder, so the
+baseline network is exactly the reactive NTP described above; on this branch the
+CountVonCount memory is implemented (`ntp/evomem.py`).
 
 There are two parts, deliberately separate:
 
-1. **`Memory`** (`ntp/memory.py`): a *non-learned* buffer with frozen encoders inside.
-   - `reset(first_frame)`: new episode (EvoMem's "cover" frame)
-   - `update(frames, api, args)`: after every API call, with all frames seen during it (rolling window, keyframes, DeltaTok pairs)
-   - `read() -> np.ndarray` of a fixed shape, e.g. `(17, 768 + 1)` slots with a valid bit
-2. **`context_encoder`**: a learned `nn.Module` with `.out_dim` passed to `NTP(...)`. It maps the raw
-   slots to a vector that is concatenated into the core network's first FC (proposal: "Slot projection
-   768→32 + valid bit, concatenate 17×33 → core").
+1. **`StateEvolutionMemory`** (`ntp/evomem.py`, implements the `Memory` protocol of
+   `ntp/memory.py`): a *non-learned* 33-slot buffer, `read() -> (33, 769)` float32 with a
+   valid bit in the last column. Layout (see the module docstring): the cover state, a
+   rolling window `[Δ3, s(t-2L), Δ2, s(t-L), Δ1, s(t)]` (L=15 control steps), a keyframe
+   album of 5 `(Δκ, sκ)` pairs (one per primitive API call, oldest dropped), and a program
+   history of 16 `(prog, arg, ok)` entries. The frozen DINOv3+DeltaTok encoders live behind
+   its `delta_fn` argument; with `delta_fn=None` (until the deltas are cached) delta rows
+   stay invalid while states and history work.
+2. **`SlotProjection`** (`ntp/evomem.py`): the learned per-slot projection, passed to
+   `NTP(...)` as its `context_encoder`. State rows go through `Linear(3N→32)`, delta rows
+   through `Linear(768→32)`, history rows through `Embedding(prog,16) + Embedding(arg,14)
+   + ok one-hot(2) = 32`; each row's 32 values concatenate with its valid bit into 33, and
+   all 33 slots flatten to the 1,089-value context concatenated into the core's first FC.
 
-The **same `Memory` class is driven in both training and inference**, so their memory states match:
+The **same memory protocol is driven in both training and inference**, so their memory
+states agree at every decision point (`tests/test_evomem.py::test_replay_equals_manual_drive`):
 
-- `build_samples(..., memory_factory=MyEvoMem)` replays each expert trace through a fresh memory (one
-  `update` per API event, in time order) and stores `read()` at every sample's timestep in `Sample.context`.
-- `NTPExecutor(model, programs, memory=MyEvoMem())` calls `update` after every `robot.call`.
+- `reset(first_state, first_frame)` once per episode, `step(state, frame)` once per control
+  step, `update_call(program, args, ok, is_primitive)` once per program call when it returns.
+- Training (`ntp/data.py::_replay_memory`) steps through every logged timestep, drains the
+  events in `(end, -index)` order — children before their parent — and snapshots `read()` at
+  each sample's timestep (shared per distinct timestep).
+- Inference (`ntp/executor.py`) replays each primitive call's per-step `CallResult.states`
+  and `.frames` through `step()`, then `update_call`s it with the primitive's `ok` flag;
+  returning non-primitives are logged too (a completed subtree counts as ok), as is the root.
+- `RobotAPI.call` returns a `CallResult` (frames, states, ok); `robot.state()` supplies the
+  raw object positions. Both are required for the memory — the adapter must log per-step
+  states/frames exactly like the collectors do.
 
-`tests/test_executor.py` and `tests/test_data.py` exercise the hook with `ApiCallCounter`, a trivial
-memory that counts API calls.
-
-To add EvoMem later:
-
-1. Implement `EvoMemMemory` (DINOv3 frames + DeltaTok, rolling window plus API keyframes) satisfying `Memory`.
-2. Implement `SlotProjection(nn.Module)` with `out_dim`.
-3. Construct `NTP(cfg, obs_encoder, context_encoder=SlotProjection(...))`, and pass
-   `memory_factory=EvoMemMemory` to `build_samples` and `memory=EvoMemMemory()` to `NTPExecutor`.
-4. If memory needs images while NTP uses object states, set `Episode.memory_frames` (and `RobotAPI.memory_frame`).
-
-Nothing in `model.py`, `train.py` or `executor.py` needs to change.
+`--memory evomem` on `python -m ntp.train` wires all of it up, fits `SlotProjection`
+normalisation on the demo states, and stores the context encoder in the checkpoint
+(`load_checkpoint` rebuilds it from `CONTEXT_ENCODERS`). `tools/smoke_test_deltatok.py`
+validates the frozen DINOv3+DeltaTok pipeline itself (frames → φ → gΔ → hΔ → reconstructed
+frame; see its `--help`).
 
 ---
 

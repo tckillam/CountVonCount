@@ -6,3 +6,9 @@ __pycache__/
 checkpoints/
 MUJOCO_LOG.TXT
 datasets/*.h5
+weights/
+hf_cache/
+pip_cache/
+tmp/
+tools/deltatok/
+results/*.png

@@ -20,11 +20,14 @@ import torch.nn.functional as F
 from torch.utils.data import DataLoader, WeightedRandomSampler
 
 from .data import NTPDataset, build_samples, collate, find_reactive_ambiguities, load_h5_episodes
+from .evomem import SlotProjection, StateEvolutionMemory, history_arg_ids
+from .memory import NullMemory
 from .model import END, NTP, START, FeatureEncoder, NTPConfig, ObjectStateEncoder
 from .programs import ProgramSet, programs_from_episodes
 
 
 ENCODERS = {"ObjectStateEncoder": ObjectStateEncoder, "FeatureEncoder": FeatureEncoder}
+CONTEXT_ENCODERS = {"SlotProjection": SlotProjection}
 
 
 def compute_losses(out: dict, batch: dict, programs: ProgramSet):
@@ -170,11 +173,14 @@ def evaluate(model: NTP, programs: ProgramSet, ds: NTPDataset, cfg: TrainConfig)
 def save_checkpoint(path: str, model: NTP, programs: ProgramSet, extra: dict | None = None):
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     enc = model.obs_encoder
+    ce = model.context_encoder
     torch.save({
         "state_dict": model.state_dict(),
         "config": model.cfg.to_dict(),
         "programs": programs.to_dict(),
         "obs_encoder": {"type": type(enc).__name__, **getattr(enc, "init_kwargs", {})},
+        "context_encoder": None if ce is None else
+        {"type": type(ce).__name__, **getattr(ce, "init_kwargs", {})},
         "extra": extra or {},
     }, path)
 
@@ -188,6 +194,13 @@ def load_checkpoint(path: str, obs_encoder=None, context_encoder=None, map_locat
         if kind not in ENCODERS or not spec:
             raise ValueError(f"cannot rebuild obs encoder {kind!r}; pass obs_encoder= explicitly")
         obs_encoder = ENCODERS[kind](**spec)
+    if context_encoder is None and ck.get("context_encoder"):
+        spec = dict(ck["context_encoder"])
+        kind = spec.pop("type")
+        if kind not in CONTEXT_ENCODERS:
+            raise ValueError(f"cannot rebuild context encoder {kind!r}; pass context_encoder= "
+                             "explicitly (checkpoints made before the memory extension have none)")
+        context_encoder = CONTEXT_ENCODERS[kind](**spec)
     model = NTP(NTPConfig.from_dict(ck["config"]), obs_encoder, context_encoder)
     model.load_state_dict(ck["state_dict"])
     return model, programs, ck["extra"]
@@ -204,6 +217,9 @@ def main(argv=None):
     ap.add_argument("--out", default="checkpoints/ntp.pt")
     ap.add_argument("--spec-stride", type=int, default=10, help="demo subsampling stride")
     ap.add_argument("--pair", choices=["self", "task"], default="self")
+    ap.add_argument("--memory", choices=["none", "evomem"], default="none",
+                    help="evomem: state-evolution memory (33 slots) + SlotProjection context")
+    ap.add_argument("--lag", type=int, default=15, help="control steps per delta-token pair")
     ap.add_argument("--epochs", type=int, default=50)
     ap.add_argument("--batch-size", type=int, default=64)
     ap.add_argument("--lr", type=float, default=1e-3)
@@ -216,7 +232,20 @@ def main(argv=None):
     programs = programs_from_episodes(episodes, obj_names)
     print(f"{len(episodes)} episodes, objects={obj_names}")
     print(f"programs={[p.name for p in programs.programs]}, modes={list(programs['move_to'].args[1].choices)}")
-    samples = build_samples(episodes, programs, args.spec_stride, args.pair)
+
+    context_encoder, memory_factory = None, NullMemory
+    if args.memory == "evomem":
+        arg_fn, n_arg_ids = history_arg_ids(programs)
+        context_encoder = SlotProjection(state_dim=3 * len(obj_names), n_programs=len(programs),
+                                         n_arg_ids=n_arg_ids)
+        memory_factory = lambda: StateEvolutionMemory(  # noqa: E731 - closes over programs/args
+            n_objects=len(obj_names), program_ids=programs.id, arg_fn=arg_fn, lag=args.lag)
+        if all(ep.memory_frames is None for ep in episodes):
+            print("NOTE: trace has no images; delta-token rows stay invalid until todo item 5 "
+                  "(cache DINOv3+DeltaTok deltas, then pass them to the memory as delta_fn).")
+
+    samples = build_samples(episodes, programs, args.spec_stride, args.pair,
+                            memory_factory=memory_factory)
     amb = find_reactive_ambiguities(episodes, samples)
     if amb:
         a, b = amb[0]
@@ -234,12 +263,18 @@ def main(argv=None):
             set(v_prog["move_to"].args[1].choices) - set(programs["move_to"].args[1].choices))
         if extra:
             raise SystemExit(f"val data uses programs / modes not in the training data: {sorted(extra)}")
-        val_ds = NTPDataset(v_eps, build_samples(v_eps, programs, args.spec_stride, args.pair),
+        val_ds = NTPDataset(v_eps, build_samples(v_eps, programs, args.spec_stride, args.pair,
+                                                  memory_factory=memory_factory),
                             programs, args.spec_stride)
     print(f"{len(train_ds)} training samples" + (f", {len(val_ds)} val" if val_ds else ""))
 
     enc = ObjectStateEncoder(n_objects=len(obj_names), obj_dim=3, robot_dim=4, hidden=args.hidden)
-    model = NTP(NTPConfig(len(programs), programs.arg_heads(), hidden=args.hidden), enc)
+    model = NTP(NTPConfig(len(programs), programs.arg_heads(), hidden=args.hidden), enc,
+                context_encoder)
+    if context_encoder is not None:                    # fit slot normalisation on the demo states
+        context_encoder.set_normalization(
+            np.concatenate([ep.states.reshape(-1, 3 * len(obj_names))
+                            for ep in episodes if ep.states is not None]))
     cfg = TrainConfig(epochs=args.epochs, batch_size=args.batch_size, lr=args.lr,
                       curriculum=not args.no_curriculum, device=args.device)
     hist = train(model, programs, train_ds, cfg, val_ds)

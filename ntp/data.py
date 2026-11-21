@@ -41,6 +41,7 @@ class Event:
     start: int
     end: int
     children: list[int] = field(default_factory=list)
+    ok: bool = True                        # per-call success flag (`events/ok`, NEW format)
 
 
 @dataclass
@@ -48,7 +49,8 @@ class Episode:
     frames: np.ndarray                      # (T, F) observation frames, one per logged step
     events: list[Event]                     # in call order; parent indices refer to this list
     task_id: str = ""
-    memory_frames: np.ndarray | None = None  # (T, D) frames fed to Memory; defaults to `frames`
+    memory_frames: np.ndarray | None = None  # (T, H, W, 3) per-step images, for delta tokens
+    states: np.ndarray | None = None        # (T, N, 3) raw object positions, for the memory
 
     def __post_init__(self):
         for e in self.events:
@@ -60,10 +62,6 @@ class Episode:
         if len(roots) != 1:
             raise ValueError(f"episode must have exactly one root call, found {len(roots)}")
         self.root = roots[0]
-
-    @property
-    def mem_frames(self) -> np.ndarray:
-        return self.frames if self.memory_frames is None else self.memory_frames
 
     def signature(self) -> tuple:
         """Call structure, used to pair an episode with a spec demo of the same shape."""
@@ -119,15 +117,20 @@ def load_h5_episodes(path: str, frame_fn: Callable[..., np.ndarray] = object_sta
             ev = g["events"]
             names = [n.decode() if isinstance(n, bytes) else str(n) for n in ev["name"][()]]
             args = [json.loads(a.decode() if isinstance(a, bytes) else a) for a in ev["args"][()]]
-            events = [Event(n, a, int(p), int(s), int(e)) for n, a, p, s, e in
-                      zip(names, args, ev["parent"][()], ev["start"][()], ev["end"][()])]
+            oks = ev["ok"][()] if "ok" in ev else [True] * len(names)   # NEW format: per-call flag
+            events = [Event(n, a, int(p), int(s), int(e), ok=bool(o)) for
+                      n, a, p, s, e, o in zip(names, args, ev["parent"][()], ev["start"][()],
+                                              ev["end"][()], oks)]
             obj_pos, eef_pos = g["obj_pos"][()], g["eef_pos"][()]
             # Absent / padded slots: `obj_valid` in raw traces (collect_ntp.py), all-zero positions in the
             # older format (collect_memory.py). Put them at the gripper so their relative offset is 0.
             valid = g["obj_valid"][()] if "obj_valid" in g else np.any(obj_pos != 0, axis=-1)
-            obj_pos = np.where(valid[..., None], obj_pos, eef_pos[:, None, :])
-            frames = frame_fn(obj_pos, eef_pos, g["grip"][()])
-            episodes.append(Episode(frames, events, task_id=str(g.attrs.get("task_id", key))))
+            frames = frame_fn(np.where(valid[..., None], obj_pos, eef_pos[:, None, :]),
+                              eef_pos, g["grip"][()])
+            images = g["image"][()] if "image" in g else None           # only with --images
+            episodes.append(Episode(frames, events, task_id=str(g.attrs.get("task_id", key)),
+                                    memory_frames=images,
+                                    states=np.asarray(obj_pos, np.float32)))   # raw, unmasked
     return episodes, obj_keys or []
 
 
@@ -204,21 +207,38 @@ def build_samples(episodes: Sequence[Episode], programs: ProgramSet, spec_stride
 def _replay_memory(ep: Episode, programs: ProgramSet, samples: list[Sample], memory: Memory):
     """Fill each sample's `context` with the memory state at its timestep.
 
-    Memory is updated after each API call; a sample at time t sees every call with end <= t.
+    Drives the memory exactly like the online executor: one `step()` per logged control
+    step (state, and image frame if the trace has one), one `update_call()` per program call
+    when it returns — end-step order, children before their parent — and `read()` at every
+    decision point. A sample at time t therefore sees every call with end <= t, and nothing
+    that happened after it. Samples sharing a timestep share one snapshot.
     """
-    mf = ep.mem_frames
-    memory.reset(mf[0])
-    apis = sorted((e for e in ep.events if programs.is_primitive(e.name)), key=lambda e: e.end)
-    order = sorted(range(len(samples)), key=lambda i: samples[i].state_t)
-    a, last = 0, 0
-    for i in order:
-        t = samples[i].state_t
-        while a < len(apis) and apis[a].end <= t:
-            e = apis[a]
-            memory.update(mf[last + 1:e.end + 1] if e.end > last else mf[e.end:e.end + 1],
-                          e.name, e.args)
-            last, a = max(last, e.end), a + 1
-        samples[i].context = memory.read().astype(np.float32)
+    states, frames = ep.states, ep.memory_frames
+    memory.reset(states[0] if states is not None else None,
+                 frames[0] if frames is not None else None)
+    order = sorted(range(len(ep.events)), key=lambda i: (ep.events[i].end, -i))  # children first
+    ptr, last = 0, 0                                   # reset() covered step 0
+    by_t: dict[int, list[int]] = {}
+    for i, s in enumerate(samples):
+        by_t.setdefault(s.state_t, []).append(i)
+    for t in sorted(by_t):
+        for u in range(last + 1, t + 1):               # step through every logged step...
+            memory.step(states[u] if states is not None else None,
+                        frames[u] if frames is not None else None)
+            while ptr < len(order) and ep.events[order[ptr]].end <= u:   # ...draining calls
+                e = ep.events[order[ptr]]
+                memory.update_call(e.name, e.args, ok=e.ok,
+                                    is_primitive=programs.is_primitive(e.name))
+                ptr += 1
+        while ptr < len(order) and ep.events[order[ptr]].end <= 0:        # degenerate empty calls
+            e = ep.events[order[ptr]]
+            memory.update_call(e.name, e.args, ok=e.ok,
+                                is_primitive=programs.is_primitive(e.name))
+            ptr += 1
+        snap = memory.read().astype(np.float32)
+        for i in by_t[t]:
+            samples[i].context = snap
+        last = t
 
 
 def find_reactive_ambiguities(episodes: Sequence[Episode], samples: Sequence[Sample],

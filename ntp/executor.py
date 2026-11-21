@@ -26,9 +26,23 @@ class RobotAPI(Protocol):
     def observe(self) -> np.ndarray:
         """Current observation frame (same layout as the training frames)."""
 
-    def call(self, api: str, args: dict[str, Any]) -> np.ndarray | None:
-        """Execute one primitive. Optionally return the (k, D) memory frames seen while it ran;
-        if None, the executor uses `memory_frame()` after the call (or `observe()`)."""
+    def state(self) -> np.ndarray:
+        """Optional but required by memory: current raw object positions (N, 3)."""
+
+    def call(self, api: str, args: dict[str, Any]) -> "CallResult | np.ndarray | None":
+        """Execute one primitive. A `CallResult` reports the per-step states / image frames
+        observed while it ran (used to drive the memory) and its success flag; an ndarray is
+        accepted as `CallResult(frames=...)` for compatibility, and None means "no frames"
+        (the executor then reads `memory_frame()` after the call)."""
+
+
+@dataclass
+class CallResult:
+    """What `RobotAPI.call` reports about one primitive call."""
+
+    frames: np.ndarray | None = None    # (k, H, W, 3) per-step images seen during the call
+    states: np.ndarray | None = None    # (k, N, 3) per-step object positions seen during it
+    ok: bool = True                     # whether the primitive reached its goal
 
 
 @dataclass
@@ -75,14 +89,21 @@ class NTPExecutor:
         """
         self.robot, self.result = robot, ExecutionResult()
         self.spec = torch.as_tensor(np.asarray(spec, np.float32), device=self.device)
-        self.memory.reset(self._memory_frame())
+        self.memory.reset(self._robot_state(), self._memory_frame())
         try:
             self._run(self.programs.id(program or self.programs.root), (0, len(spec) - 1), 0)
         except _Abort as e:
             self.result.aborted = str(e)
+        else:
+            # the root call returns too (its entry closes the program history, like the trace)
+            self.memory.update_call(self.programs.name(self.programs.root_id), {}, True, False)
         return self.result
 
     # --------------------------------------------------------------------------------------------
+    def _robot_state(self) -> np.ndarray | None:
+        fn = getattr(self.robot, "state", None)
+        return np.asarray(fn(), np.float32) if fn else None
+
     def _memory_frame(self) -> np.ndarray:
         fn = getattr(self.robot, "memory_frame", None)
         return np.asarray(fn() if fn else self.robot.observe(), np.float32)
@@ -118,15 +139,33 @@ class NTPExecutor:
                 api = self.programs.name(nxt)
                 if len(self.result.api_calls) >= self.max_api:
                     raise _Abort(f"max API calls {self.max_api} exceeded")
-                frames = self.robot.call(api, args)
+                res = self.robot.call(api, args)
                 self.result.api_calls.append((api, args))
-                frames = self._memory_frame()[None] if frames is None else np.asarray(frames, np.float32)
-                self.memory.update(frames, api, args)
+                if isinstance(res, CallResult):
+                    frames, cstates, ok = res.frames, res.states, res.ok
+                else:
+                    frames, cstates, ok = res, None, True           # legacy: frames only
+                if frames is None:
+                    frames = self._memory_frame()[None]
+                frames = np.asarray(frames, np.float32)
+                cstates = None if cstates is None else np.asarray(cstates, np.float32)
+                # replay every control step the call covered, exactly like training does
+                if cstates is not None:
+                    paired = frames if frames.shape[0] == cstates.shape[0] else None
+                    for i in range(cstates.shape[0]):
+                        self.memory.step(cstates[i], paired[i] if paired is not None else None)
+                else:
+                    for fr in frames:
+                        self.memory.step(None, fr)
+                self.memory.update_call(api, args, ok=ok, is_primitive=True)
             else:
                 st, ed = decode_scope(out["scope_logits"], window[1] - window[0] + 1)
                 child = (window[0] + st, window[0] + ed)
                 step.child_window = child
                 self._run(nxt, child, depth + 1)
+                # a returned subtree is one program-history entry (the executor has no
+                # per-program success check; completing without aborting counts as ok)
+                self.memory.update_call(self.programs.name(nxt), {}, True, False)
 
             if eop >= self.alpha:
                 return

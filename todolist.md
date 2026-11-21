@@ -34,16 +34,23 @@ Goal: CountVonCount completes block stacking with results directly comparable to
   - [ ] 2.17 Smoke test complete when: shapes match config, reconstruction loss is finite and sensible, the reconstructed frame visibly matches the second frame, models remained frozen, output is deterministic, and timing is logged. Write a short summary to `results/smoke_test.md` (text only — safe to commit; no weights or images).
   - [ ] 2.18 Final hygiene check: `git status --ignored` shows venv/weights/caches/tmp ignored, and no model or image file is staged.
 
-- [ ] **3. Create the CountVonCount branch from the NTP baseline on RS1**
-  - [ ] Branch off `origin/ntp`; leave that branch otherwise untouched.
-  - [ ] Wait for the updated stack trace/sample files in the agreed format (images, `obj_valid`, per-call `ok`, reference-style samples).
-  - [ ] Extend the branch's data loader: read images into `Episode.memory_frames`, keep program names/IDs, build memory context on the fly.
+  **Smoke-test script:** `tools/smoke_test_deltatok.py` (committed) implements 2.8–2.17 end to end.
+  Its `--stub` mode (validated offline, all checks PASS) exercises the full pipeline with a deterministic
+  frozen stand-in for DINOv3+DeltaTok, so only the *real-weight* run remains: download the weights
+  (2.6), clone the DeltaTok repo (2.7), then `uv run python tools/smoke_test_deltatok.py` on RS1.
+  The `load_real` loader and `_RealAdapter` were written blind (network down) and may need their
+  imports/method names adjusted to match the fetched repo.
 
-- [ ] **4. Implement the state-based memory (33 slots × 33 = 1,089 values)**
-  - [ ] 17 rolling state/Δ slots: `s(0)`, Δ, `s(t−30)`, Δ, `s(t−15)`, Δ, `s(t)`, with valid bits; keyframe album, oldest dropped when full.
-  - [ ] 16-entry program history (`prog`, `arg`, `ok` → 32 + valid); revise the `Memory` protocol, training replay, and executor to see non-primitive calls and a success flag.
-  - [ ] `SlotProjection`: state `N×3 → 32+valid`, Δ `768 → 32+valid`, history `→ 32+valid`; flatten to 1,089 and pass through the existing optional `context_encoder` into the core.
-  - [ ] Keep per-step refresh and per-call updates identical in training and inference; extend checkpoint save/load to reconstruct the context encoder.
+- [ ] **3. Create the CountVonCount branch from the NTP baseline on RS1**
+  - [x] Branch off `origin/ntp`; leave that branch otherwise untouched. (branch `countvoncount` exists; the RS1 clone still needs a `git fetch` + checkout once its network is back)
+  - [ ] Wait for the updated stack trace/sample files in the agreed format (images, `obj_valid`, per-call `ok`, reference-style samples).
+  - [x] Extend the branch's data loader: read images into `Episode.memory_frames`, keep program names/IDs, build memory context on the fly. (per-call `ok` read from `events/ok` when present; raw `obj_pos` kept as `Episode.states` for the memory)
+
+- [x] **4. Implement the state-based memory (33 slots × 33 = 1,089 values)** — done in `ntp/evomem.py`, wired into `data.py` / `executor.py` / `train.py`; tests in `tests/test_evomem.py`
+  - [x] 17 rolling state/Δ slots: `s(0)`, Δ, `s(t−30)`, Δ, `s(t−15)`, Δ, `s(t)`, with valid bits; keyframe album, oldest dropped when full.
+  - [x] 16-entry program history (`prog`, `arg`, `ok` → 32 + valid); revise the `Memory` protocol, training replay, and executor to see non-primitive calls and a success flag.
+  - [x] `SlotProjection`: state `N×3 → 32+valid`, Δ `768 → 32+valid`, history `→ 32+valid`; flatten to 1,089 and pass through the existing optional `context_encoder` into the core.
+  - [x] Keep per-step refresh and per-call updates identical in training and inference; extend checkpoint save/load to reconstruct the context encoder.
 
 - [ ] **5. Generate Δ tokens for the stacking demos on RS1**
   - [ ] Run DINOv3 + DeltaTok over the collected images on RS1; cache deltas to H5 (rolling pairs and keyframe-local pairs), with weights and caches outside git.
