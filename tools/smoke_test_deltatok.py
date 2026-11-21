@@ -178,6 +178,13 @@ class _RealAdapter:
     def __init__(self, tok):
         self.tok = tok
 
+    @property
+    def training(self):
+        return self.tok.training
+
+    def parameters(self, recurse=True):
+        return self.tok.parameters(recurse)
+
     def pair(self, xu: torch.Tensor, xv: torch.Tensor):
         frames = torch.stack([xu, xv], 1)             # (1, 2, C, H, W) raw frames
         rope = self.tok._rope(frames)
