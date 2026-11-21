@@ -161,6 +161,9 @@ def load_real(args, device):
         raise SystemExit(f"DeltaTok checkpoint missing: {ckpt} (todo 2.6: hf download "
                          "Amazon-FAR/deltatok-kinetics)")
     sys.path.insert(0, str(repo))
+    import torch.nn.modules.module as _tmm          # deltatok's training/base.py annotates
+    if not hasattr(torch._C, "_IncompatibleKeys"):  # load_sd with torch._C._IncompatibleKeys,
+        torch._C._IncompatibleKeys = _tmm._IncompatibleKeys   # removed in torch >= 2.6
     from models.deltatok import DeltaTok
     from models.dinov3 import DINOv3
     phi = DINOv3().to(device)                        # gated backbone, HF image processor inside
