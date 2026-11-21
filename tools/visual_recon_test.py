@@ -40,8 +40,8 @@ def load_stack(args, device):
     from training.base import load_sd
 
     phi = DINOv3().to(device)                                # gated HF backbone + processor
-    tok = DeltaTok(backbone=phi, ckpt=str(weights / "deltatok-kinetics" / "pytorch_model.bin")
-                   ).to(device)
+    tok = DeltaTok(backbone=phi,
+                   ckpt_path=str(weights / "deltatok-kinetics" / "pytorch_model.bin")).to(device)
     ckpt = weights / "rgb-head-imagenet" / "pytorch_model.bin"
     head = RGBHead(
         in_size=phi.hidden_size,
