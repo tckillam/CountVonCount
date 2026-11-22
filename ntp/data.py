@@ -130,7 +130,9 @@ def load_h5_episodes(path: str, frame_fn: Callable[..., np.ndarray] = object_sta
             images = g["image"][()] if "image" in g else None           # only with --images
             episodes.append(Episode(frames, events, task_id=str(g.attrs.get("task_id", key)),
                                     memory_frames=images,
-                                    states=np.asarray(obj_pos, np.float32)))   # raw, unmasked
+                                    states=np.where(valid[..., None], obj_pos, 0).astype(np.float32)))
+            # ^ memory states: raw positions, invalid slots zeroed (matches the fused state rows
+            #   of datasets/ntp_samples.py so both driving paths feed the memory identically)
     return episodes, obj_keys or []
 
 

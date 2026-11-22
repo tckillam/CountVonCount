@@ -219,9 +219,12 @@ class RawTrace:
             obj = g["obj_pos"][:].astype(np.float32)
             valid = g["obj_valid"][:].astype(bool) if "obj_valid" in g else np.ones(obj.shape[:2], bool)
             ev = g["events"]
-            events = [dict(name=_s(n), args=json.loads(_s(a)), parent=int(p), depth=int(d), start=int(s), end=int(e))
-                      for n, a, p, d, s, e in zip(ev["name"][:], ev["args"][:], ev["parent"][:], ev["depth"][:],
-                                                  ev["start"][:], ev["end"][:])]
+            names = ev["name"][:]
+            ok = ev["ok"][:] if "ok" in ev else np.ones(len(names), bool)   # traces before the ok field
+            events = [dict(name=_s(n), args=json.loads(_s(a)), parent=int(p), depth=int(d), start=int(s),
+                           end=int(e), ok=bool(k))
+                      for n, a, p, d, s, e, k in zip(names, ev["args"][:], ev["parent"][:], ev["depth"][:],
+                                                    ev["start"][:], ev["end"][:], ok)]
             self._eps[name] = dict(obj_pos=obj, obj_valid=valid,
                                    eef_pos=g["eef_pos"][:].astype(np.float32),
                                    grip=g["grip"][:].astype(np.float32),
@@ -316,18 +319,48 @@ class NTPSamples(_CardsView):
             **self._scope_fields(len(idx), scope))
 
 
-def replay_memory(memory, frames, events, ts):
+def replay_memory(memory, frames, events, ts, states=None):
     """Drive a Memory through an episode's API calls; return {t: memory.read()} for each t in `ts`.
-    Same semantics as ntp/data.py _replay_memory: a sample at frame t sees every API call with end <= t."""
-    memory.reset(frames[0])
-    apis = sorted((e for e in events if e["name"] in APIS), key=lambda e: e["end"])
-    out, a, last = {}, 0, 0
+    Same semantics as ntp/data.py _replay_memory: a sample at frame t sees every API call with end <= t.
+
+    `frames` are the per-step images, or the fused state rows of `_state_rows` in state mode; `states`
+    (optional) are those fused rows passed alongside image frames so state-based memories keep their
+    object rows in image mode. Memories with `step`/`update_call` (ntp.memory protocol, v2) are driven
+    one control step at a time; legacy v1 memories (reset/update/read only) get the original
+    per-call `update()` batches, which ignore `states` and the `ok` flag."""
+    if not hasattr(memory, "step"):                    # v1 memory: original per-call batch driving
+        memory.reset(frames[0])
+        apis = sorted((e for e in events if e["name"] in APIS), key=lambda e: e["end"])
+        out, a, last = {}, 0, 0
+        for t in sorted(set(ts)):
+            while a < len(apis) and apis[a]["end"] <= t:
+                e = apis[a]
+                memory.update(frames[last + 1:e["end"] + 1] if e["end"] > last else frames[e["end"]:e["end"] + 1],
+                              e["name"], e["args"])
+                last, a = max(last, e["end"]), a + 1
+            out[t] = np.asarray(memory.read(), np.float32)
+        return out
+
+    def split(f, s):                                   # logged entry -> (state, frame) for step()
+        return memory.parse_frame(f, s) if hasattr(memory, "parse_frame") else \
+            ((s, np.asarray(f)) if np.asarray(f).ndim >= 2 else (f, None))
+
+    memory.reset(*split(frames[0], None if states is None else states[0]))
+    order = sorted(range(len(events)), key=lambda i: (events[i]["end"], -i))   # children first
+    out, ptr, last = {}, 0, 0
+    while ptr < len(order) and events[order[ptr]]["end"] <= 0:                 # degenerate empty calls
+        e = events[order[ptr]]
+        memory.update_call(e["name"], e["args"], ok=e.get("ok", True), is_primitive=e["name"] in APIS)
+        ptr += 1
     for t in sorted(set(ts)):
-        while a < len(apis) and apis[a]["end"] <= t:
-            e = apis[a]
-            memory.update(frames[last + 1:e["end"] + 1] if e["end"] > last else frames[e["end"]:e["end"] + 1],
-                          e["name"], e["args"])
-            last, a = max(last, e["end"]), a + 1
+        for u in range(last + 1, t + 1):               # one step per control step...
+            memory.step(*split(frames[u], None if states is None else states[u]))
+            while ptr < len(order) and events[order[ptr]]["end"] <= u:  # ...draining finished calls
+                e = events[order[ptr]]
+                memory.update_call(e["name"], e["args"], ok=e.get("ok", True),
+                                   is_primitive=e["name"] in APIS)
+                ptr += 1
+        last = t
         out[t] = np.asarray(memory.read(), np.float32)
     return out
 
@@ -356,13 +389,17 @@ class CountVonCountSamples(_CardsView):
         for ep_id, t in zip(self.d["ep_id"], self.d["state_t"]):
             self._ts.setdefault(int(ep_id), []).append(int(t))
 
+    def _state_rows(self, ep, e):
+        """Fused per-step state rows [obj_pos * valid (3N), valid (N), eef (3), grip (1)], (T+1, 4N+4)."""
+        T = len(e["obj_pos"])
+        return np.concatenate([(e["obj_pos"] * e["obj_valid"][..., None]).reshape(T, -1),
+                               e["obj_valid"].astype(np.float32), e["eef_pos"], e["grip"][:, None]], axis=1)
+
     def _mem_frames(self, ep, e):
         use_img = self.memory_frames == "image" or (self.memory_frames == "auto" and self.trace.has_images(ep))
         if use_img:
             return self.trace.images(ep)
-        T = len(e["obj_pos"])
-        return np.concatenate([(e["obj_pos"] * e["obj_valid"][..., None]).reshape(T, -1),
-                               e["obj_valid"].astype(np.float32), e["eef_pos"], e["grip"][:, None]], axis=1)
+        return self._state_rows(ep, e)
 
     def context(self, ep_id, t):
         if self.memory_factory is None:
@@ -370,8 +407,13 @@ class CountVonCountSamples(_CardsView):
         if ep_id not in self._ctx:
             ep = self.ep_names[ep_id]
             e = self.trace.episode(ep)
-            self._ctx[ep_id] = replay_memory(self.memory_factory(), self._mem_frames(ep, e), e["events"],
-                                             self._ts[ep_id])
+            use_img = self.memory_frames == "image" or (self.memory_frames == "auto" and self.trace.has_images(ep))
+            frames = self.trace.images(ep) if use_img else self._state_rows(ep, e)
+            # image mode: pass the fused state rows beside the frames so state-based memories
+            # (ntp.evomem) keep their object rows; memories that don't use them ignore the kwarg
+            states = self._state_rows(ep, e) if use_img else None
+            self._ctx[ep_id] = replay_memory(self.memory_factory(), frames, e["events"],
+                                             self._ts[ep_id], states=states)
             while len(self._ctx) > self.cache_eps:
                 self._ctx.popitem(last=False)
         self._ctx.move_to_end(ep_id)

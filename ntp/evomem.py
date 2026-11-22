@@ -150,6 +150,23 @@ class StateEvolutionMemory:
                            None if state is None else self._flat(state),
                            None if frame is None else np.asarray(frame)))
 
+    def parse_frame(self, frame: np.ndarray | None,
+                    state: np.ndarray | None = None) -> tuple[np.ndarray | None, np.ndarray | None]:
+        """Split a raw-trace log entry into (state, frame) for step()/reset().
+
+        The trace's two layouts (datasets/ntp_samples.py `_mem_frames`):
+          - fused state row, 1-D: [obj_pos * valid (3N), valid (N), eef (3), grip (1)] — the
+            positions are the first 3N values (invalid slots already zeroed);
+          - image frame, ndim >= 2, with the fused row passed as `state` beside it.
+        """
+        n = 3 * self.n_objects
+        if frame is not None and np.asarray(frame).ndim == 1:      # fused state row
+            state, frame = (np.asarray(frame, np.float32)[:n] if state is None else state), None
+        if state is not None:
+            s = np.asarray(state, np.float32)
+            state = s[:n].reshape(self.n_objects, 3) if s.ndim == 1 else s   # 1-D state = fused row
+        return state, (None if frame is None else np.asarray(frame))
+
     def update_call(self, program: str, args: dict[str, Any] | None = None, ok: bool = True,
                     is_primitive: bool = False) -> None:
         """A program call returned. Primitives additionally append a keyframe pair
