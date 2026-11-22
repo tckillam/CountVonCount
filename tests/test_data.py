@@ -67,3 +67,26 @@ def test_reactive_ambiguity_detector(toy):
     _, bad, _ = make_dataset(n_tasks=3, demos_per_task=1, always_release=True)
     amb = find_reactive_ambiguities(bad, build_samples(bad, P))
     assert amb and all(P.name(a.target_prog) == "release" for a, _ in amb)
+
+
+def test_drop_noop_calls_removes_zero_step_primitives_and_reindexes():
+    from ntp.data import Event, drop_noop_calls
+    evs = [Event("pick", {"obj": "a"}, -1, 0, 30),
+           Event("move_to", {"obj": "a", "mode": "safe"}, 0, 0, 28),
+           Event("move_to", {"obj": "a", "mode": "above"}, 0, 28, 28),   # no-op: already there
+           Event("move_to", {"obj": "a", "mode": "at"}, 0, 28, 30)]
+    out = drop_noop_calls(evs)
+    assert [e.args.get("mode") for e in out] == [None, "safe", "at"]
+    assert [e.parent for e in out] == [-1, 0, 0]
+
+
+def test_reactive_ambiguity_detector_sees_argument_changes(toy):
+    # Same state, same program (move_to), different mode: the pattern a zero-step move_to produces
+    _, episodes, _, P = toy
+    ep = episodes[0]
+    samples = [s for s in build_samples([ep], P) if P.name(s.target_prog) == "move_to"][:2]
+    frames = ep.frames.copy()
+    frames[samples[1].state_t] = frames[samples[0].state_t]
+    ep2 = type(ep)(frames, ep.events, ep.task_id)
+    assert samples[0].args != samples[1].args
+    assert find_reactive_ambiguities([ep2], samples)
