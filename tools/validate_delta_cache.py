@@ -92,13 +92,10 @@ def main():
 
     snaps_enc = drive(ep, states, imgs, programs, arg_fn, by_ep[ei], delta_fn=live_delta)
     cache = DeltaTokenCache(cache_path, lag=LAG)
-    # the cache is indexed GLOBALLY (sorted files x sorted names); map this single-file episode
-    with h5py.File(trace_path) as tf:
-        stem = os.path.splitext(os.path.basename(trace_path))[0]
-        ep_name = sorted(tf.keys())[ei]
-    gi = cache.keys.index(f"{stem}/{ep_name}")
+    # the cache is keyed by (task_id, seed), not by index — any subset of traces resolves
     # the cache-driven memory runs exactly as training will: no pixels loaded at all
-    snaps_cache = drive(ep, states, None, programs, arg_fn, by_ep[ei], token_fn=cache.token_fn(gi))
+    snaps_cache = drive(ep, states, None, programs, arg_fn, by_ep[ei],
+                        token_fn=cache.token_fn((ep.task_id, ep.seed)))
     worst = max((np.abs(snaps_enc[t] - snaps_cache[t]).max(), t) for t in snaps_enc)
     n_valid = sum(snaps_cache[t][:, VALID_COL].sum() > 0 for t in snaps_cache)
     print(f"2. cache (pixel-free replay) vs live encoder, {len(snaps_enc)} decision points: "

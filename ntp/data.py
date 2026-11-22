@@ -51,6 +51,7 @@ class Episode:
     task_id: str = ""
     memory_frames: np.ndarray | None = None  # (T, H, W, 3) per-step images, for delta tokens
     states: np.ndarray | None = None        # (T, N, 3) raw object positions, for the memory
+    seed: int | None = None                 # trace's RNG seed (with task_id, identifies the episode)
 
     def __post_init__(self):
         for e in self.events:
@@ -147,7 +148,8 @@ def load_h5_episodes(path: str, frame_fn: Callable[..., np.ndarray] = object_sta
                 images = g["image"][()] if want_images and "image" in g else None  # only with --images
                 episodes.append(Episode(frames, events, task_id=str(g.attrs.get("task_id", key)),
                                         memory_frames=images,
-                                        states=np.where(valid[..., None], obj_pos, 0).astype(np.float32)))
+                                        states=np.where(valid[..., None], obj_pos, 0).astype(np.float32),
+                                        seed=int(g.attrs["seed"]) if "seed" in g.attrs else None))
                 # ^ memory states: raw positions, invalid slots zeroed (matches the fused state rows
                 #   of datasets/ntp_samples.py so both driving paths feed the memory identically)
     return episodes, obj_keys or []

@@ -247,14 +247,16 @@ def main(argv=None):
         if args.delta_cache:
             from .delta_cache import DeltaTokenCache
             cache = DeltaTokenCache(args.delta_cache, lag=args.lag)
-            if len(cache) != len(episodes):
-                raise SystemExit(f"--delta-cache has {len(cache)} episodes but the traces have "
-                                 f"{len(episodes)} (canonical order: sorted files x sorted keys)")
             if not cache.has_lag(args.lag):
                 raise SystemExit(f"--delta-cache has no tokens for lag {args.lag}")
-            print(f"delta cache: {len(cache)} episodes, lag {args.lag}")
+            try:
+                cache.resolve_all(episodes)
+            except KeyError as e:
+                raise SystemExit(f"--delta-cache: {e}") from e
+            print(f"delta cache: {len(cache)} groups, lag {args.lag}, all "
+                  f"{len(episodes)} episodes resolved")
             memory_for_episode = lambda ep, ei: StateEvolutionMemory(  # noqa: E731
-                **memory_kwargs, token_fn=cache.token_fn(ei))
+                **memory_kwargs, token_fn=cache.token_fn(ep))
         else:
             memory_factory = lambda: StateEvolutionMemory(**memory_kwargs)  # noqa: E731
             if all(ep.memory_frames is None for ep in episodes):

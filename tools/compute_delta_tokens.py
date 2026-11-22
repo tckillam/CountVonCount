@@ -146,6 +146,8 @@ def main():
                         continue
                     try:
                         g = cache.create_group(key)
+                        g.attrs.update(task_id=ep.task_id,
+                                       seed=-1 if ep.seed is None else int(ep.seed))
                         for lag in lags:
                             pairs = record_pairs(ep, by_ep.get(ei, []), programs, arg_fn, lag)
                             if not pairs:

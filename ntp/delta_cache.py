@@ -6,19 +6,24 @@ import numpy as np
 
 
 class DeltaTokenCache:
-    """Per-episode token lookup. Canonical episode order is the cache's `keys` dataset
-    (sorted files x sorted episode names), which mirrors `load_h5_episodes(dir)` in ntp/data.py.
+    """Per-episode token lookup.
 
-    `cache.token_fn(ei)` returns a `(u, v) -> (768,) f32 | None` callable for episode `ei`;
+    Episodes are identified by their `(task_id, seed)` pair (unique in the raw traces), not by
+    index — so any subset of the traces can be loaded (train split, val split) and still hit
+    the right cache group. Each cache group carries `task_id`/`seed` attrs (written by the
+    generator, or backfilled from the traces by `backfill_from_traces`).
+
+    `cache.token_fn(ep)` returns a `(u, v) -> (768,) f32 | None` callable for that episode;
     None = pair not in the cache -> the memory leaves that delta row invalid (same semantics as
     a missing frame). Only one episode's pairs are held in RAM at a time (~0.5 MB)."""
 
-    def __init__(self, path: str, lag: int = 15):
-        self.f = h5py.File(path, "r")
+    def __init__(self, path: str, lag: int = 15, mode: str = "r"):
+        self.f = h5py.File(path, mode)
         if str(self.f.attrs.get("format", "")) != "delta_tokens_v1":
             raise ValueError(f"{path}: not a delta_tokens_v1 cache")
         self.lag = lag
         self.keys = [k.decode() if isinstance(k, bytes) else str(k) for k in self.f["keys"][()]]
+        self._index: dict[tuple[str, int], int] | None = None
         self._pairs: dict[tuple[int, int], np.ndarray] = {}
         self._ei = -1
         self.misses = 0
@@ -30,7 +35,21 @@ class DeltaTokenCache:
         g = self.f[self.keys[0]]
         return f"pairs_l{lag}" in g
 
-    def token_fn(self, ei: int):
+    def _resolve(self, ep) -> int:
+        """Group index for an ntp.data.Episode (or (task_id, seed) tuple)."""
+        if self._index is None:
+            self._index = {}
+            for i, key in enumerate(self.keys):
+                g = self.f[key]
+                self._index[(str(g.attrs.get("task_id", "")), int(g.attrs.get("seed", -1)))] = i
+        task_id, seed = ep if isinstance(ep, tuple) else (ep.task_id, ep.seed)
+        if (task_id, seed) not in self._index:
+            raise KeyError(f"delta cache has no episode for (task_id={task_id!r}, seed={seed})")
+        return self._index[(task_id, seed)]
+
+    def token_fn(self, ep):
+        ei = self._resolve(ep)
+
         def fn(u: int, v: int):
             if ei != self._ei:                       # (re)load this episode's pair table
                 g = self.f[self.keys[ei]]
@@ -43,6 +62,31 @@ class DeltaTokenCache:
                 self.misses += 1
             return tok
         return fn
+
+    def resolve_all(self, eps) -> None:
+        """Fail early if any episode is missing from the cache."""
+        for ep in eps:
+            self._resolve(ep)
+
+    def backfill_from_traces(self, trace_paths: list[str]) -> int:
+        """Copy task_id/seed attrs from the raw traces into cache groups that lack them (one-time
+        backfill for caches written before episode-keyed lookup). Returns groups updated."""
+        n = 0
+        by_key = {}
+        for path in trace_paths:
+            stem = path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+            with h5py.File(path, "r") as tf:
+                for ep_name in sorted(tf.keys()):
+                    g = tf[ep_name]
+                    by_key[f"{stem}/{ep_name}"] = (str(g.attrs.get("task_id", "")),
+                                                   int(g.attrs["seed"]) if "seed" in g.attrs else -1)
+        for key in self.keys:
+            g = self.f[key]
+            if "task_id" not in g.attrs and key in by_key:
+                task_id, seed = by_key[key]
+                g.attrs.update(task_id=task_id, seed=seed)
+                n += 1
+        return n
 
     def close(self) -> None:
         self.f.close()
