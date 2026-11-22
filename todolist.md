@@ -6,13 +6,13 @@ Goal: CountVonCount completes block stacking with results directly comparable to
 
 **Dependencies (not my tasks):** baseline NTP implementation/training and its reported numbers. Do not modify the `ntp` branch.
 
-**Data plan (agreed 2026-11-21):** raw dataset H5 files are **not shared** — each of us regenerates
-them locally from the stored `seed` + `task_id` (generation is deterministic; verified by the
-team in `docs/dataset_generation.md`). My frames: the memory only needs Δ tokens for
-*specific frame pairs* (15-step rolling pairs + one pair per API call), so my generator replays
-each episode and captures **only those frames**, never one image per timestep. The colleagues'
-collectors still record full image streams when run with images on; that's their choice for their
-own data — mine stays selective.
+**Data plan (updated 2026-11-21):** raw dataset H5 files are **not shared** — each of us regenerates
+them locally from the documented seed recipe (deterministic; team-verified in `docs/dataset_generation.md`).
+One collection pass **with 512² images** produces a superset that serves both goals at once: the state
+arrays are byte-identical to the colleague's `--no-images` recipe (so training baseline NTP on it
+reproduces his results on the same episodes), and the frames feed the memory directly. The
+memory-facing derived dataset still contains **only Δ tokens**, never per-step images. Selective
+replay from seeds (Option 2) stays as a fallback, not the plan.
 
 - [x] **1. Finish research on the frozen vision stack**
   - [x] HF access to the gated DINOv3 weights obtained
@@ -53,11 +53,13 @@ own data — mine stays selective.
   - [ ] Adapt my memory to `raw_trace_v1` + their `CountVonCountSamples` view: `obj_valid` (no more all-zero pseudo-objects), per-call `events/ok` with real success rules, the per-step `count` stream (ground-truth counter — use it to *validate* that the memory tracks counts), `prog_id` as vocabulary id, and the `memory_factory` contract their sample view calls (`reset`/`update`/`read`).
   - [x] Extend the branch's data loader: read images into `Episode.memory_frames`, keep program names/IDs, build memory context on the fly. (per-call `ok` read from `events/ok` when present; raw `obj_pos` kept as `Episode.states` for the memory)
 
-- [ ] **3b. Generate the block-stacking dataset on RS1 (deterministic, from seeds — no file sharing)**
-  - [ ] State-only traces for the baseline/spec side: `stack_train.h5` (1000 tasks, the 12-piece parallel recipe in `docs/dataset_generation.md`) and `stack_test.h5` (50 held-out tasks, seed 0) with `--no-images`; store under `datasets/data/` (git-ignored), record seed0/split provenance in `results/versions.txt`.
-  - [ ] Image frames for the memory: replay selected episodes from the recorded `seed`/`task_id` and capture **only the needed frames** — the 15-step rolling pairs and one pair per API call at 512² — never a full per-step stream (Option 2 of `DatasetFormatSuggestion.md`; team-verified deterministic).
-  - [ ] Validate each replay: per-step `obj_pos`/`eef_pos` max error vs the stored state-only trace ≈ 0 before trusting its frames; log the check in `results/`.
-  - [ ] Compute Δ tokens from those frames on the A4000 and cache to H5 (`delta` + pair indices + keyframe states), with weights/caches outside git.
+- [ ] **3b. Generate the block-stacking dataset on RS1 (one collection pass, images ON, same seeds as the baseline)**
+  - [ ] Collect **with** 512² agentview images in a single pass, writing to `/mnt/data/…` (1.9 TB free, writable): the state arrays are byte-identical to the colleague's `--no-images` recipe (same `--seed0`/`--task-id` pieces → same episodes), so one pass serves the baseline-NTP reproduction **and** the memory frames. No replay step needed for the milestone. Images ≈ 113 MB / 474-frame episode → ~150 GB on `/mnt/data`, ≈ +30% collection wall time (render + gzip).
+  - [ ] Exact seed recipe (colleague's `docs/dataset_generation.md`): `stack_train` = 12 parallel pieces, piece `k` = `--seed0 k×1,000,000` + tasks `train[k::12]` via repeated `--task-id`; `stack_test` = single run, `--seed0 0` (seeds 0–68). Record seed0/split provenance in `results/versions.txt`.
+  - [ ] Baseline NTP trains on the state arrays of this same trace (identical episodes to the colleague's) → fair comparison, no separate baseline collection.
+  - [ ] Compute Δ tokens from the trace's `image` dataset (only the needed pairs) on the A4000; the memory-facing dataset contains tokens only, never per-step images.
+  - [ ] After tokens are computed, optionally prune the raw image streams to reclaim ~150 GB (the seed always allows regeneration).
+  - Fallback (team-verified, not planned): Option 2 selective replay from seeds — kept in case disk or re-collection ever becomes a constraint.
 
 - [x] **4. Implement the state-based memory (33 slots × 33 = 1,089 values)** — done in `ntp/evomem.py`, wired into `data.py` / `executor.py` / `train.py`; tests in `tests/test_evomem.py`
   - [x] 17 rolling state/Δ slots: `s(0)`, Δ, `s(t−30)`, Δ, `s(t−15)`, Δ, `s(t)`, with valid bits; keyframe album, oldest dropped when full.

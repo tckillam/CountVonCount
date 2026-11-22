@@ -211,6 +211,8 @@ def save_raw_trace(f, idx, p, spec, seed, success, valid=None, n_slots=N_SLOTS):
     present this episode. Returns the new group."""
     log, T1 = p.log, p.n_steps + 1
     for k, v in log.items():
+        if k == "image_sparse":                # decision capture: sparse dict, see below
+            continue
         assert len(v) == T1, f"{k}: {len(v)} rows, expected n_steps + 1 = {T1}"
     obj_pos, obj_valid = pad_slots(np.asarray(log["obj_pos"]), n_slots, valid)
 
@@ -230,6 +232,15 @@ def save_raw_trace(f, idx, p, spec, seed, success, valid=None, n_slots=N_SLOTS):
         img = np.asarray(log["image"], np.uint8)
         g.create_dataset("image", data=img, chunks=(1, *img.shape[1:]),  # one frame per chunk
                          compression="gzip", compression_opts=4)
+    if "image_sparse" in log:                      # --capture decision: blanks at uncaptured steps,
+        S = log["image_sparse"][next(iter(log["image_sparse"]))].shape  # image_captured says which
+        img = np.zeros((T1, *S), np.uint8)         # frames are real; the rest compress to ~nothing
+        mask = np.zeros(T1, bool)
+        for step, fr in log["image_sparse"].items():
+            img[step], mask[step] = fr, True
+        g.create_dataset("image", data=img, chunks=(1, *img.shape[1:]),
+                         compression="gzip", compression_opts=4)
+        g.create_dataset("image_captured", data=mask, compression="gzip")
 
     ev, E = g.create_group("events"), p.events
     ev.create_dataset("name", data=np.array([e["name"] for e in E], dtype="S"))
@@ -258,6 +269,10 @@ def main():
                     help="min object-centre spacing (default 0.10 stacking, 0.12 otherwise: open fingers reach ~5 cm sideways)")
     ap.add_argument("--verbose", action="store_true", help="print every failed attempt")
     ap.add_argument("--no-images", action="store_true", help="skip agentview frames (state-only trace)")
+    ap.add_argument("--capture", choices=["all", "decision"], default="all",
+                    help="decision: store frames only at call starts/ends + lags 5..45 (5-step grid) — "
+                         "~5x smaller; every (t-k, t) pair for k in 5..45 stays tokenizable. "
+                         "Ignored with --no-images.")
     ap.add_argument("--img-size", type=int, default=IMG_SIZE)
     ap.add_argument("--n-slots", type=int, default=N_SLOTS, help="object slots (padded with obj_valid=0)")
     ap.add_argument("--out", help="HDF5 output path (required unless --render)")
@@ -282,7 +297,7 @@ def main():
 
     env = make_env(kind, use_images, task_file=args.tasks, img_size=args.img_size, min_sep=args.min_sep,
                    render=args.render)
-    p = NTPPrimitives(env, obj_keys=env.slots, save_images=use_images,
+    p = NTPPrimitives(env, obj_keys=env.slots, save_images=use_images, capture=args.capture,
                       safe_z=SAFE_Z, safe_clearance=SAFE_CLEARANCE,
                       above_tol=None if kind == "stacking" else ABOVE_TOL)
     p.render = args.render

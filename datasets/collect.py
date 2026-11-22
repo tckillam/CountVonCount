@@ -3,6 +3,7 @@
 import json
 import numpy as np
 import h5py
+from collections import deque
 from contextlib import contextmanager
 
 from env import make_env, Primitives
@@ -18,7 +19,11 @@ def _jsonable(o):
 class TracedPrimitives(Primitives):
     """Primitives that record a program trace and (obs_t, action_t) pairs."""
 
-    def __init__(self, env, obj_keys, camera="agentview", save_images=True,
+    # decision capture: keep frames at these lags behind every call start / call end, so delta
+    # tokens for any interval in {5, 10, ..., 45} steps can be computed without re-collection.
+    CAPTURE_OFFSETS = tuple(range(0, 46, 5))
+
+    def __init__(self, env, obj_keys, camera="agentview", save_images=True, capture="all",
                  safe_z=None, mode_offsets=None, safe_clearance=None, fine_tol=0.005):
         """safe_z: world-frame height used by move_to(obj, "safe") for collision-free transit
         (None = old behavior, no safe mode).
@@ -30,6 +35,7 @@ class TracedPrimitives(Primitives):
         self.obj_keys = list(obj_keys)
         self.camera = camera
         self.save_images = save_images
+        self.capture = capture        # "all": frame every step; "decision": only memory-needed frames
         self.safe_z = safe_z
         self.safe_clearance = safe_clearance
         self.fine_tol = fine_tol
@@ -44,7 +50,13 @@ class TracedPrimitives(Primitives):
         self.events, self.stack = [], []
         self.log = {"action": [], "eef_pos": [], "grip": [], "obj_pos": [], "prog_id": []}
         if self.save_images:
-            self.log["image"] = []
+            if self.capture == "decision":
+                # ring of recent frames (covers the largest capture offset) + the kept set
+                self._ring = deque(maxlen=max(self.CAPTURE_OFFSETS) + 1)   # (step idx, frame)
+                self._needed: set[int] = set()   # step idx -> capture at its next _record
+                self.log["image_sparse"] = {}    # kept frames: step idx -> frame
+            else:
+                self.log["image"] = []
 
     def reset(self):
         obs = super().reset()
@@ -62,11 +74,28 @@ class TracedPrimitives(Primitives):
         self.events.append(ev)
         eid = len(self.events) - 1
         self.stack.append(eid)
+        if self.save_images and self.capture == "decision":
+            self._keep_around(self.t)          # call start: sample step + lag frames
         try:
             yield
         finally:
             ev["end"] = self.t
+            if self.save_images and self.capture == "decision":
+                self._keep_around(self.t)      # call end: keyframe state + its lag frames
             self.stack.pop()
+
+    def _keep_around(self, center: int):
+        """decision capture: keep the frame at `center` (stored at its own _record) and the
+        frames at CAPTURE_OFFSETS behind it (copied from the ring while it still holds them)."""
+        for off in self.CAPTURE_OFFSETS:
+            idx = center - off
+            if off == 0:
+                self._needed.add(idx)          # this step's frame arrives at its own _record
+            elif idx >= 0:                     # already recorded: copy from the ring now
+                for ri, fr in self._ring:
+                    if ri == idx:
+                        self.log["image_sparse"][idx] = fr
+                        break
 
     # Low-level logging: state before the action
     def _record(self, action):
@@ -80,7 +109,15 @@ class TracedPrimitives(Primitives):
         self.log["obj_pos"].append(np.stack([obs[f"{k}_pos"] for k in self.obj_keys]))
         self.log["prog_id"].append(self.stack[-1] if self.stack else -1)
         if self.save_images:
-            self.log["image"].append(obs[f"{self.camera}_image"][::-1].copy())
+            frame = obs[f"{self.camera}_image"][::-1].copy()
+            if self.capture == "all":
+                self.log["image"].append(frame)
+            else:                                  # decision capture
+                idx = len(self.log["action"]) - 1
+                self._ring.append((idx, frame))
+                if idx in self._needed:
+                    self.log["image_sparse"][idx] = frame
+                    self._needed.discard(idx)
 
     def _step(self, pos_delta=(0, 0, 0)):
         a = np.zeros(7)
