@@ -99,40 +99,57 @@ def to_spec_window(idx: np.ndarray, start: int, end: int) -> tuple[int, int]:
 # ------------------------------------------------------------------------------------------------
 
 def load_h5_episodes(path: str, frame_fn: Callable[..., np.ndarray] = object_state_frames,
-                     success_only: bool = True) -> tuple[list[Episode], list[str]]:
-    """Load episodes written by datasets/collect.py. Returns (episodes, object_names)."""
+                     success_only: bool = True,
+                     want_images: bool = True) -> tuple[list[Episode], list[str]]:
+    """Load episodes written by datasets/collect.py. `path` may be a single file, a directory
+    (every *.h5 raw trace in sorted order = the canonical episode order that ntp/delta_cache.py
+    mirrors) or a glob. Returns (episodes, object_names)."""
+    import glob
+    import os
+
     import h5py
 
+    if os.path.isdir(path):
+        files = sorted(glob.glob(os.path.join(path, "*.h5")))
+    elif any(c in path for c in "*?["):
+        files = sorted(glob.glob(path))
+    else:
+        files = [path]
+
     episodes, obj_keys = [], None
-    with h5py.File(path, "r") as f:
-        for key in sorted(f.keys()):
-            g = f[key]
-            if success_only and not g.attrs.get("success", True):
+    for file_path in files:
+        with h5py.File(file_path, "r") as f:
+            if "format" in f.attrs and str(f.attrs["format"]) != "raw_trace_v1":
+                print(f"load_h5_episodes: skipping {file_path} (format {f.attrs['format']})")
                 continue
-            keys = str(g.attrs["obj_keys"]).split(",")
-            if obj_keys is None:
-                obj_keys = keys
-            elif keys != obj_keys:
-                raise ValueError(f"{key}: object keys {keys} differ from {obj_keys}")
-            ev = g["events"]
-            names = [n.decode() if isinstance(n, bytes) else str(n) for n in ev["name"][()]]
-            args = [json.loads(a.decode() if isinstance(a, bytes) else a) for a in ev["args"][()]]
-            oks = ev["ok"][()] if "ok" in ev else [True] * len(names)   # NEW format: per-call flag
-            events = [Event(n, a, int(p), int(s), int(e), ok=bool(o)) for
-                      n, a, p, s, e, o in zip(names, args, ev["parent"][()], ev["start"][()],
-                                              ev["end"][()], oks)]
-            obj_pos, eef_pos = g["obj_pos"][()], g["eef_pos"][()]
-            # Absent / padded slots: `obj_valid` in raw traces (collect_ntp.py), all-zero positions in the
-            # older format (collect_memory.py). Put them at the gripper so their relative offset is 0.
-            valid = g["obj_valid"][()] if "obj_valid" in g else np.any(obj_pos != 0, axis=-1)
-            frames = frame_fn(np.where(valid[..., None], obj_pos, eef_pos[:, None, :]),
-                              eef_pos, g["grip"][()])
-            images = g["image"][()] if "image" in g else None           # only with --images
-            episodes.append(Episode(frames, events, task_id=str(g.attrs.get("task_id", key)),
-                                    memory_frames=images,
-                                    states=np.where(valid[..., None], obj_pos, 0).astype(np.float32)))
-            # ^ memory states: raw positions, invalid slots zeroed (matches the fused state rows
-            #   of datasets/ntp_samples.py so both driving paths feed the memory identically)
+            for key in sorted(f.keys()):
+                g = f[key]
+                if success_only and not g.attrs.get("success", True):
+                    continue
+                keys = str(g.attrs["obj_keys"]).split(",")
+                if obj_keys is None:
+                    obj_keys = keys
+                elif keys != obj_keys:
+                    raise ValueError(f"{key}: object keys {keys} differ from {obj_keys}")
+                ev = g["events"]
+                names = [n.decode() if isinstance(n, bytes) else str(n) for n in ev["name"][()]]
+                args = [json.loads(a.decode() if isinstance(a, bytes) else a) for a in ev["args"][()]]
+                oks = ev["ok"][()] if "ok" in ev else [True] * len(names)   # NEW format: per-call flag
+                events = [Event(n, a, int(p), int(s), int(e), ok=bool(o)) for
+                          n, a, p, s, e, o in zip(names, args, ev["parent"][()], ev["start"][()],
+                                                  ev["end"][()], oks)]
+                obj_pos, eef_pos = g["obj_pos"][()], g["eef_pos"][()]
+                # Absent / padded slots: `obj_valid` in raw traces (collect_ntp.py), all-zero positions in the
+                # older format (collect_memory.py). Put them at the gripper so their relative offset is 0.
+                valid = g["obj_valid"][()] if "obj_valid" in g else np.any(obj_pos != 0, axis=-1)
+                frames = frame_fn(np.where(valid[..., None], obj_pos, eef_pos[:, None, :]),
+                                  eef_pos, g["grip"][()])
+                images = g["image"][()] if want_images and "image" in g else None  # only with --images
+                episodes.append(Episode(frames, events, task_id=str(g.attrs.get("task_id", key)),
+                                        memory_frames=images,
+                                        states=np.where(valid[..., None], obj_pos, 0).astype(np.float32)))
+                # ^ memory states: raw positions, invalid slots zeroed (matches the fused state rows
+                #   of datasets/ntp_samples.py so both driving paths feed the memory identically)
     return episodes, obj_keys or []
 
 
@@ -174,7 +191,10 @@ def pair_spec_episodes(episodes: Sequence[Episode], pair: str = "self", seed: in
 
 def build_samples(episodes: Sequence[Episode], programs: ProgramSet, spec_stride: int = 1,
                   pair: str = "self", memory_factory: Callable[[], Memory] = NullMemory,
-                  seed: int = 0) -> list[Sample]:
+                  seed: int = 0,
+                  memory_for_episode: Callable[[Episode, int], Memory] | None = None) -> list[Sample]:
+    """`memory_for_episode(ep, ei)` overrides `memory_factory` when the memory needs to know which
+    episode it is replaying (e.g. a cached-delta lookup keyed by episode, todo 5)."""
     spec_of = pair_spec_episodes(episodes, pair, seed)
     samples: list[Sample] = []
     for ei, ep in enumerate(episodes):
@@ -201,7 +221,8 @@ def build_samples(episodes: Sequence[Episode], programs: ProgramSet, spec_stride
                     args=programs.encode_args(child.name, child.args) if prim else
                     programs.encode_args(child.name, {}),
                     context=np.zeros(0, np.float32)))
-        _replay_memory(ep, programs, ep_samples, memory_factory())
+        _replay_memory(ep, programs, ep_samples,
+                       memory_for_episode(ep, ei) if memory_for_episode else memory_factory())
         samples.extend(ep_samples)
     return samples
 

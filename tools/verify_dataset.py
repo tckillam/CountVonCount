@@ -31,8 +31,10 @@ for path in sorted(glob.glob(os.path.join(data_dir, "stack_*.h5"))):
             seeds.append(int(g.attrs["seed"]))
             op, ac = g["obj_pos"][()], g["action"][()]
             ev_ok, pid = g["events/ok"][()], g["prog_id"][()]
-            if not (op.shape[0] == ac.shape[0] == ev_ok.shape[0] == pid.shape[0]):
-                issues.append(f"{k}: row counts {op.shape[0]}/{ac.shape[0]}/{ev_ok.shape[0]}/{pid.shape[0]}")
+            if not (op.shape[0] == ac.shape[0] == pid.shape[0]):
+                issues.append(f"{k}: row counts {op.shape[0]}/{ac.shape[0]}/{pid.shape[0]}")
+            if ev_ok.shape[0] == 0:
+                issues.append(f"{k}: no events")
             _ = g["image"][0]                                  # spot-read first + last image chunk
             _ = g["image"][-1]
         if len(set(seeds)) != len(seeds):

@@ -220,6 +220,9 @@ def main(argv=None):
     ap.add_argument("--memory", choices=["none", "evomem"], default="none",
                     help="evomem: state-evolution memory (33 slots) + SlotProjection context")
     ap.add_argument("--lag", type=int, default=15, help="control steps per delta-token pair")
+    ap.add_argument("--delta-cache",
+                    help="HDF5 from tools/compute_delta_tokens.py: replay uses cached DeltaTok "
+                         "tokens instead of running the frozen encoders (todo 5)")
     ap.add_argument("--epochs", type=int, default=50)
     ap.add_argument("--batch-size", type=int, default=64)
     ap.add_argument("--lr", type=float, default=1e-3)
@@ -228,24 +231,38 @@ def main(argv=None):
     ap.add_argument("--device", default=TrainConfig.device)
     args = ap.parse_args(argv)
 
-    episodes, obj_names = load_h5_episodes(args.data)
+    episodes, obj_names = load_h5_episodes(args.data,
+                                           want_images=not args.delta_cache)  # cache: no pixels needed
     programs = programs_from_episodes(episodes, obj_names)
     print(f"{len(episodes)} episodes, objects={obj_names}")
     print(f"programs={[p.name for p in programs.programs]}, modes={list(programs['move_to'].args[1].choices)}")
 
-    context_encoder, memory_factory = None, NullMemory
+    context_encoder, memory_factory, memory_for_episode = None, NullMemory, None
     if args.memory == "evomem":
         arg_fn, n_arg_ids = history_arg_ids(programs)
         context_encoder = SlotProjection(state_dim=3 * len(obj_names), n_programs=len(programs),
                                          n_arg_ids=n_arg_ids)
-        memory_factory = lambda: StateEvolutionMemory(  # noqa: E731 - closes over programs/args
-            n_objects=len(obj_names), program_ids=programs.id, arg_fn=arg_fn, lag=args.lag)
-        if all(ep.memory_frames is None for ep in episodes):
-            print("NOTE: trace has no images; delta-token rows stay invalid until todo item 5 "
-                  "(cache DINOv3+DeltaTok deltas, then pass them to the memory as delta_fn).")
+        memory_kwargs = dict(n_objects=len(obj_names), program_ids=programs.id, arg_fn=arg_fn,
+                             lag=args.lag)
+        if args.delta_cache:
+            from .delta_cache import DeltaTokenCache
+            cache = DeltaTokenCache(args.delta_cache, lag=args.lag)
+            if len(cache) != len(episodes):
+                raise SystemExit(f"--delta-cache has {len(cache)} episodes but the traces have "
+                                 f"{len(episodes)} (canonical order: sorted files x sorted keys)")
+            if not cache.has_lag(args.lag):
+                raise SystemExit(f"--delta-cache has no tokens for lag {args.lag}")
+            print(f"delta cache: {len(cache)} episodes, lag {args.lag}")
+            memory_for_episode = lambda ep, ei: StateEvolutionMemory(  # noqa: E731
+                **memory_kwargs, token_fn=cache.token_fn(ei))
+        else:
+            memory_factory = lambda: StateEvolutionMemory(**memory_kwargs)  # noqa: E731
+            if all(ep.memory_frames is None for ep in episodes):
+                print("NOTE: trace has no images; delta-token rows stay invalid until todo item 5 "
+                      "(cache DINOv3+DeltaTok deltas, then pass them to the memory as delta_fn).")
 
     samples = build_samples(episodes, programs, args.spec_stride, args.pair,
-                            memory_factory=memory_factory)
+                            memory_factory=memory_factory, memory_for_episode=memory_for_episode)
     amb = find_reactive_ambiguities(episodes, samples)
     if amb:
         a, b = amb[0]

@@ -67,10 +67,10 @@ replay from seeds (Option 2) stays as a fallback, not the plan.
   - [x] `SlotProjection`: state `N×3 → 32+valid`, Δ `768 → 32+valid`, history `→ 32+valid`; flatten to 1,089 and pass through the existing optional `context_encoder` into the core.
   - [x] Keep per-step refresh and per-call updates identical in training and inference; extend checkpoint save/load to reconstruct the context encoder.
 
-- [ ] **5. Generate Δ tokens for the stacking demos on RS1**
-  - [ ] Run DINOv3 + DeltaTok over the *selectively captured frames* from 3b on the A4000; cache Δ tokens to H5 keyed by `(ep_id, t)` — rolling pairs and keyframe-local pairs — with weights/caches outside git. No full image streams exist, by design.
-  - [ ] Decide and enforce whether the memory reads cached deltas (`delta_fn` = cache lookup) or recomputes them online; training and rollouts must use the same path.
-  - [ ] Validate shapes and a few example episodes before training; spot-check one pair's token against a fresh single-pair run (determinism already proven in 2.12).
+- [x] **5. Generate Δ tokens for the stacking demos on RS1 (done 2026-11-22)**
+  - [x] Collected full 512² streams (3b), so tokens are computed from the raw frames, not a selective capture: `tools/compute_delta_tokens.py` records the *exact* (u, v) pairs the memory queries (recorder memory through `_replay_memory`, clamping included), then batch-encodes only those with frozen DINOv3 ViT-B/16 + DeltaTok gDelta. Cache: `/mnt/data/ramy/cvc/delta_tokens.h5` — 1050 episodes, 95,497 pairs, 296 MB, keyed `(ep, u, v)` per lag (`pairs_l<lag>`/`tokens_l<lag>`); extra lags append via `--lag`.
+  - [x] Training reads cached deltas: `ntp/evomem._delta` consults `token_fn` first (cache miss = unavailable row, availability no longer requires pixels); `ntp/delta_cache.DeltaTokenCache` scopes lookups per episode (global canonical order = sorted files x sorted names, mirrored by `load_h5_episodes(dir)`); `ntp/train.py --delta-cache` wires it and loads traces pixel-free (`want_images=False` — a train file decompresses to ~65 GB, do not load eagerly). Executor/rollouts: same `token_fn` contract; for live rollouts the cache covers pre-generated traces, else fall back to `delta_fn`.
+  - [x] Validated: batch invariance (batch 1 vs 8, ≤ 4.4e-4) and cache-driven pixel-free replay == live-encoder replay (≤ 3.6e-4, 0 misses, every decision point carries valid delta rows) on stack_test + stack_train_5 (`tools/validate_delta_cache.py`). Generator is resume-safe and drops partial groups from killed runs.
 
 - [ ] **6. Train CountVonCount on block stacking**
   - [ ] Feed training from the colleagues' index cards (`stack_train_samples.h5` + their `CountVonCountSamples` view with `memory_factory`) or my own loader with `memory_factory`; the program vocabulary now comes from the trace attrs via their `programs_from_episodes` — no hand-rolled vocabulary needed anymore.

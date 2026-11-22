@@ -111,6 +111,8 @@ class StateEvolutionMemory:
                      program history. None logs every program as id 0.
         arg_fn:      `(name, args) -> id` from `history_arg_ids`. None logs arg 0.
         lag:          control steps between the frames of a delta pair.
+        token_fn:    `(u, v) -> (768,) | None` by step indices — cached DeltaTok tokens (todo 5)
+                     or a pair recorder; checked before `delta_fn`.
 
     Memory cost of replay snapshots: `read()` is (33, 769) float32 ~= 100 KB. One snapshot per
     *distinct* sample timestep is kept per episode (~5.7 GB for the full 1,000-episode stacking
@@ -119,9 +121,11 @@ class StateEvolutionMemory:
     """
 
     def __init__(self, n_objects: int, delta_fn: Callable | None = None,
-                 program_ids: Any = None, arg_fn: Callable | None = None, lag: int = LAG):
+                 program_ids: Any = None, arg_fn: Callable | None = None, lag: int = LAG,
+                 token_fn: Callable | None = None):
         self.n_objects, self.delta_fn = n_objects, delta_fn
         self.program_ids, self.arg_fn = program_ids, arg_fn
+        self.token_fn = token_fn
         self.lag = lag
         self.shape = (N_SLOTS, RAW_WIDTH)
         self._first_state: np.ndarray | None = None
@@ -228,16 +232,27 @@ class StateEvolutionMemory:
 
     def _delta(self, t_u: int, t_v: int) -> np.ndarray | None:
         """Cached D(t_u -> t_v) from the frozen encoder, or None if unavailable."""
-        if self.delta_fn is None:
-            return None
         if (t_u, t_v) in self._dcache:
             return self._dcache[(t_u, t_v)]
-        fu, fv = self._entry(t_u)[1], self._entry(t_v)[1]
         out = None
-        if fu is not None and fv is not None:
-            d = np.asarray(self.delta_fn(fu, fv), np.float32).reshape(-1)
-            if d.size == DELTA_DIM:
-                out = d
+        if self.token_fn is not None:
+            # cached tokens govern availability themselves (a miss = unavailable), so no pixel
+            # check: replays may run without images at all (ntp.delta_cache, todo 5). Indices
+            # resolve through the same clamp EvoMem applies to frames.
+            lo = self._ring[0][0] if self._ring else 0
+            u = min(max(int(t_u), lo), self._t)
+            v = min(max(int(t_v), lo), self._t)
+            d = self.token_fn(u, v)
+            if d is not None:
+                d = np.asarray(d, np.float32).reshape(-1)
+                if d.size == DELTA_DIM:
+                    out = d
+        else:
+            fu, fv = self._entry(t_u)[1], self._entry(t_v)[1]    # frames at both steps
+            if fu is not None and fv is not None and self.delta_fn is not None:
+                d = np.asarray(self.delta_fn(fu, fv), np.float32).reshape(-1)
+                if d.size == DELTA_DIM:
+                    out = d
         self._dcache[(t_u, t_v)] = out
         return out
 
