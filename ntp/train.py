@@ -231,8 +231,9 @@ def main(argv=None):
     ap.add_argument("--device", default=TrainConfig.device)
     args = ap.parse_args(argv)
 
-    episodes, obj_names = load_h5_episodes(args.data,
-                                           want_images=not args.delta_cache)  # cache: no pixels needed
+    episodes, obj_names = load_h5_episodes(args.data, want_images=False)
+    # ^ training never reads pixels (core frames come from the states; delta tokens come from
+    #   the cache) - and a full image-bearing trace decompresses to ~65 GB, so never load eagerly
     programs = programs_from_episodes(episodes, obj_names)
     print(f"{len(episodes)} episodes, objects={obj_names}")
     print(f"programs={[p.name for p in programs.programs]}, modes={list(programs['move_to'].args[1].choices)}")
@@ -275,7 +276,7 @@ def main(argv=None):
     train_ds = NTPDataset(episodes, samples, programs, args.spec_stride)
     val_ds = None
     if args.val_data:
-        v_eps, v_names = load_h5_episodes(args.val_data)
+        v_eps, v_names = load_h5_episodes(args.val_data, want_images=False)
         assert v_names == obj_names, "train/val object sets differ"
         v_prog = programs_from_episodes(v_eps, v_names)
         extra = ({p.name for p in v_prog.programs} - {p.name for p in programs.programs}) | (
@@ -283,7 +284,8 @@ def main(argv=None):
         if extra:
             raise SystemExit(f"val data uses programs / modes not in the training data: {sorted(extra)}")
         val_ds = NTPDataset(v_eps, build_samples(v_eps, programs, args.spec_stride, args.pair,
-                                                  memory_factory=memory_factory),
+                                                 memory_factory=memory_factory,
+                                                 memory_for_episode=memory_for_episode),
                             programs, args.spec_stride)
     print(f"{len(train_ds)} training samples" + (f", {len(val_ds)} val" if val_ds else ""))
 
