@@ -97,6 +97,11 @@ def convert(traces: list[str], out_path: str, cache: DeltaTokenCache, lag: int,
                         ev.create_dataset("ok", data=np.array([e.ok for e in ep.events], bool),
                                           compression="gzip")
                         g.create_dataset("prog_id", data=prog_new, compression="gzip")
+                        for name in g_src:            # state datasets: copied verbatim
+                            if name in DROP_KEYS or name in ("events", "prog_id"):
+                                continue
+                            g.create_dataset(name, data=g_src[name][()],
+                                             **({"compression": "gzip"} if g_src[name].compression else {}))
                     else:
                         for name in g_src:                # every dataset except the dropped ones
                             if name in DROP_KEYS:
