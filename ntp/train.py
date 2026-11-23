@@ -281,7 +281,7 @@ def main(argv=None):
                                  f"e.g. {(missing[0].task_id, missing[0].seed)}")
             v_missing = 0
             if args.val_data:
-                v_eps_preview, _ = load_h5_episodes(args.val_data, want_images=False)
+                v_eps_preview, _ = load_h5_files(args.val_data, want_images=False)
                 v_missing = sum(1 for ep in v_eps_preview
                                 if not any((ep.task_id, ep.seed) in c.index_keys() for c in caches))
             print(f"delta cache: {[os.path.basename(p) for p in args.delta_cache.split(',')]} "
