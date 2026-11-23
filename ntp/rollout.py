@@ -206,7 +206,7 @@ def make_sim(kind: str, task_file: str | None = None, render: bool = False, spec
     _import_datasets()
     if kind in NTP_KINDS:
         import collect_ntp as C
-        env = C.make_env(kind, False, task_file=task_file or None, render=render)
+        env = C.make_env(kind, use_images, task_file=task_file or None, render=render)
         p = C.NTPPrimitives(env, obj_keys=env.slots, save_images=False, safe_z=C.SAFE_Z,
                             safe_clearance=C.SAFE_CLEARANCE, above_tol=None if kind == "stacking" else C.ABOVE_TOL)
     else:
