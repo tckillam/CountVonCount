@@ -247,8 +247,8 @@ def main(argv=None):
                              lag=args.lag)
         if args.delta_cache:
             from .delta_cache import DeltaTokenCache
-            caches = [DeltaTokenCache(p, lag=args.lag) for p in
-                      (s.strip() for s in args.delta_cache.split(",")) if s.strip()]
+            paths = [p.strip() for p in args.delta_cache.split(",") if p.strip()]
+            caches = [DeltaTokenCache(p, lag=args.lag) for p in paths]
             if not any(c.has_lag(args.lag) for c in caches):
                 raise SystemExit(f"--delta-cache has no tokens for lag {args.lag}")
 
