@@ -348,17 +348,24 @@ def replay_memory(memory, frames, events, ts, states=None):
     memory.reset(*split(frames[0], None if states is None else states[0]))
     order = sorted(range(len(events)), key=lambda i: (events[i]["end"], -i))   # children first
     out, ptr, last = {}, 0, 0
+
+    def is_noop(e):                                    # zero-step calls: two targets for one input
+        return e["name"] in APIS and e["end"] == e["start"]
+
     while ptr < len(order) and events[order[ptr]]["end"] <= 0:                 # degenerate empty calls
         e = events[order[ptr]]
-        memory.update_call(e["name"], e["args"], ok=e.get("ok", True), is_primitive=e["name"] in APIS)
+        if not is_noop(e):
+            memory.update_call(e["name"], e["args"], ok=e.get("ok", True),
+                               is_primitive=e["name"] in APIS)
         ptr += 1
     for t in sorted(set(ts)):
         for u in range(last + 1, t + 1):               # one step per control step...
             memory.step(*split(frames[u], None if states is None else states[u]))
             while ptr < len(order) and events[order[ptr]]["end"] <= u:  # ...draining finished calls
                 e = events[order[ptr]]
-                memory.update_call(e["name"], e["args"], ok=e.get("ok", True),
-                                   is_primitive=e["name"] in APIS)
+                if not is_noop(e):
+                    memory.update_call(e["name"], e["args"], ok=e.get("ok", True),
+                                       is_primitive=e["name"] in APIS)
                 ptr += 1
         last = t
         out[t] = np.asarray(memory.read(), np.float32)

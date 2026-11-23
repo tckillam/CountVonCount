@@ -83,9 +83,10 @@ def test_bridge_context_contents(tmp_path):
     it = ds[card_of(ds, 8)]                      # release card: state_t = 8
     assert it["context"].shape == (33, RAW_WIDTH)            # 33 memory slots x (768 + valid)
     ctx = it["context"]
-    # every call finished by t=8 is in the history (v2 records composites too):
-    # move_to, zero-length move_to, pick, grip, move_to = 5, all ok
-    assert ctx[HISTORY_SLOTS, VALID_COL].sum() == 5.0
+    # every non-zero-step call finished by t=8 is in the history (v2 records composites too;
+    # zero-step primitives are skipped like ntp.data.drop_noop_calls):
+    # move_to, move_to, pick, grip, move_to = 5 recorded - the zero-length move_to is a noop
+    assert ctx[HISTORY_SLOTS, VALID_COL].sum() == 4.0
     assert ctx[0, VALID_COL] == 1.0                          # cover row: state(s0) is valid
     # image mode must NOT starve the state rows: s(t) (slot 6) valid with real positions
     assert ctx[6, VALID_COL] == 1.0 and np.abs(ctx[6, :9]).sum() > 0
