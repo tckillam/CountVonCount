@@ -48,6 +48,13 @@ class RobotAdapter:
         self.record = record
         self.ep_frames: list[np.ndarray] = []        # full-episode camera stream when recording
         self._buf_states, self._buf_frames = [], []
+        # the expert's held-object state machine, re-derived per call (ntp.rollout.SimRobot):
+        self.last_obj = self.last_mode = self.released_at = None
+        self.invalid_calls = 0
+
+    def reset_episode(self) -> None:
+        self.last_obj = self.last_mode = self.released_at = None
+        self.invalid_calls = 0
 
     def _valid(self) -> np.ndarray:
         return np.asarray(self.p.env.slot_valid, bool)
@@ -93,35 +100,51 @@ class RobotAdapter:
     API_METHODS = {"move_to": "move_to", "grip": "close_gripper", "release": "release",
                    "home": "home"}       # API name -> NTPPrimitives method ("grip" is an attribute)
 
+    def _present(self, obj: str) -> bool:
+        return obj in self.slots and bool(self._valid()[self.slots.index(obj)])
+
     def call(self, api: str, args: dict) -> CallResult:
+        """Mirror ntp.rollout.SimRobot._call_ntp: the expert's per-call settings and held-object
+        state machine, so the same API sequence has the same effect as in the demos."""
         self._buf_states.clear(), self._buf_frames.clear()
-        fn = getattr(self.p, self.API_METHODS.get(api, api), None)
-        if fn is None:
-            raise KeyError(f"primitive {api!r} has no implementation")
+        if api == "move_to" and not self._present(args["obj"]):
+            self.invalid_calls += 1                  # a padded / absent slot: the arm stays put
+            return CallResult(frames=None, states=None, ok=True)
+        p = self.p
         if api == "move_to":
-            ok = bool(fn(args["obj"], args["mode"]))
+            obj, mode = args["obj"], args["mode"]
+            closed = p.grip > 0
+            if not closed:
+                # the expert's pick(obj) marks obj as held before approaching; after a release,
+                # the retreat move_to(dest, safe) runs with nothing held
+                if obj == self.released_at:
+                    p.held, p.held_offset = None, np.zeros(3)
+                else:
+                    p.held, p.held_offset, self.released_at = obj, np.zeros(3), None
+            kw = {"tol": p.fine_tol} if mode in ("at", "stack") else {}
+            ok = bool(p.move_to(obj, mode, **kw))
+            if closed and mode == "safe":
+                p._measure_held_offset()             # re-measure after every transit with the object
+            self.last_obj, self.last_mode = obj, mode
         elif api == "grip":
-            fn()                                     # close_gripper
-            # the expert's composites kept `held`/`held_offset` bookkeeping that move_to's
-            # "stack"/"safe" modes compensate with; the model's grip call carries no object,
-            # so recover it from the simulator's own grasp check (ok = actually holding it)
-            ok = False
-            for i, k in enumerate(self.slots):
-                if self._valid()[i] and self.p.env.is_grasping(k):
-                    self.p.held, self.p.held_offset = k, np.zeros(3)
-                    self.p._measure_held_offset()
-                    ok = True
-                    break
+            if p.held is None:
+                p.held, p.held_offset = self.last_obj, np.zeros(3)
+            p.close_gripper()
+            self.last_mode = None
         elif api == "release":
+            p.release()
+            self.released_at = self.last_obj
+            p.held, p.held_offset = None, np.zeros(3)
+            self.last_mode = None
+        else:                                        # home
+            fn = getattr(p, self.API_METHODS.get(api, api), None)
+            if fn is None:
+                raise KeyError(f"primitive {api!r} has no implementation")
             fn()
-            self.p.held, self.p.held_offset = None, np.zeros(3)
-            ok = True
-        else:                                    # home
-            res = fn()
-            ok = True if res is None else bool(res)
+            self.last_mode = None
         return CallResult(frames=(np.stack(self._buf_frames) if self._buf_frames else None),
                           states=(np.stack(self._buf_states) if self._buf_states else None),
-                          ok=ok)
+                          ok=True)
 
 
 def make_primitives(use_images, img_size, render=False):
@@ -252,6 +275,7 @@ def main():
         np.random.seed(ep.seed)
         env.set_task(ep.task_id)
         prim.reset()
+        adapter.reset_episode()
         adapter.ep_frames.clear()
         adapter._buf_states.clear(), adapter._buf_frames.clear()
         if oracle is not None:
