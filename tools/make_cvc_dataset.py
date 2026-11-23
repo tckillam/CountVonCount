@@ -15,6 +15,7 @@ source file. Episodes are matched to the cache by their unique (task_id, seed).
 """
 import argparse
 import glob
+import json
 import os
 import sys
 
