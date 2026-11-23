@@ -52,20 +52,38 @@ class SimRobot:
     same call has the same effect as in the demos.
     """
 
-    def __init__(self, env, prims, kind: str, n_objects: int):
+    def __init__(self, env, prims, kind: str, n_objects: int, capture: bool = False):
         self.env, self.p, self.kind = env, prims, kind
         self.counting = kind not in NTP_KINDS
         self.slots = list(prims.obj_keys)
         if len(self.slots) > n_objects:
             raise ValueError(f"env has {len(self.slots)} object slots, the model only {n_objects}")
         self.n_objects = n_objects
+        self.capture = capture                 # per-step frames/states for the memory (images on)
+        self._buf_states: list[np.ndarray] = []
+        self._buf_frames: list[np.ndarray] = []
         self.reset_state()
+
+    def _on_step(self, obs=None, action=None):
+        """Per-control-step capture during every primitive call (executor replays it into the memory)."""
+        obs = self.p.obs
+        eef = np.asarray(obs["robot0_eef_pos"], np.float32)
+        pos = np.zeros((self.n_objects, 3), np.float32)
+        valid = np.zeros(self.n_objects, bool)
+        n = len(self.slots)
+        pos[:n] = [obs.get(f"{k}_pos", eef) for k in self.slots]
+        valid[:n] = self.env.slot_valid
+        pos = np.where(valid[:, None], pos, 0.0)           # memory states: invalid slots zeroed
+        self._buf_states.append(pos.astype(np.float32))
+        if "agentview_image" in obs:                       # collector's flip convention (collect.py:83)
+            self._buf_frames.append(np.asarray(obs["agentview_image"][::-1], np.uint8))
 
     def reset_state(self):
         self.last_obj: str | None = None       # target of the last move_to
         self.released_at: str | None = None    # where the gripper last opened
         self.last_mode: str | None = None
         self.invalid_calls = 0                 # calls naming an object that isn't in the scene
+        self._buf_states.clear(), self._buf_frames.clear()
 
     # observation: same layout as the training frames (ntp.data.load_h5_episodes) -----------------
     def observe(self) -> np.ndarray:
@@ -80,19 +98,32 @@ class SimRobot:
         grip = float(log[-1][6]) if log else -1.0          # command in effect, as collect.TracedPrimitives logs it
         return object_state_frames(pos[None], eef[None], np.array([grip], np.float32))[0]
 
+    def memory_frame(self) -> np.ndarray:
+        """The frame the memory stores per step (the agentview camera, collector's flip convention)."""
+        obs = self.p.obs
+        if "agentview_image" in obs:
+            return np.asarray(obs["agentview_image"][::-1], np.uint8)
+        return self.observe()
+
     def _present(self, obj: str) -> bool:
         return obj in self.slots and bool(self.env.slot_valid[self.slots.index(obj)])
 
     # primitives ---------------------------------------------------------------------------------
     def call(self, api: str, args: dict[str, Any]):
+        self._buf_states.clear(), self._buf_frames.clear()
         if api == "move_to" and not self._present(args["obj"]):
             self.invalid_calls += 1            # e.g. a padded slot: nothing to move to, the arm stays put
-            return None
+            return None                        # the executor's zero-step guard skips it in the memory
         (self._call_counting if self.counting else self._call_ntp)(api, args)
         if api == "move_to":
             self.last_obj, self.last_mode = args["obj"], args["mode"]
         else:
             self.last_mode = None
+        if self.capture:
+            from .executor import CallResult
+            return CallResult(frames=(np.stack(self._buf_frames) if self._buf_frames else None),
+                              states=(np.stack(self._buf_states) if self._buf_states else None),
+                              ok=True)
         return None
 
     def _call_ntp(self, api, args):
@@ -152,7 +183,8 @@ class SimRobot:
 # Environments
 # ------------------------------------------------------------------------------------------------
 
-def make_sim(kind: str, task_file: str | None = None, render: bool = False, spec: dict | None = None):
+def make_sim(kind: str, task_file: str | None = None, render: bool = False, spec: dict | None = None,
+             use_images: bool = False):
     """Env + traced primitives configured exactly like the collector for `kind`. Counting envs are built for
     the task in `spec` (an episode's stored spec), since the scene needs its colours."""
     _import_datasets()
@@ -165,7 +197,7 @@ def make_sim(kind: str, task_file: str | None = None, render: bool = False, spec
         import collect_memory as M
         from memory_env import slot_names
         from memory_tasks import MemoryTask
-        env = M.make_env(MemoryTask(**spec), render=render, use_images=False)
+        env = M.make_env(MemoryTask(**spec), render=render, use_images=use_images)
         p = M.MemoryPrimitives(env, obj_keys=slot_names(kind), save_images=False)
     p.render = render
     return env, p
@@ -197,7 +229,8 @@ def demo_api_calls(ep: Episode, programs) -> list[tuple[str, dict]]:
 
 
 def evaluate(ckpt: str, data: str, max_episodes: int | None = None, replay: bool = False, render: bool = False,
-             eop_threshold: float = 0.5, api_budget: float = 2.0, out: str | None = None, verbose: bool = True):
+             eop_threshold: float = 0.5, api_budget: float = 2.0, out: str | None = None, verbose: bool = True,
+             memory: str = "none", lag: int = 15):
     import h5py
     from .train import load_checkpoint
 
@@ -219,8 +252,25 @@ def evaluate(ckpt: str, data: str, max_episodes: int | None = None, replay: bool
     n = min(len(episodes), max_episodes or len(episodes))
 
     logging.getLogger("robosuite_logs").setLevel(logging.ERROR)
-    env, p = make_sim(kind, task_file, render, meta[0]["spec"])
-    robot = SimRobot(env, p, kind, n_objects)
+    use_images = memory == "evomem"        # only the memory consumes pixels (live delta pairs)
+    env, p = make_sim(kind, task_file, render, meta[0]["spec"], use_images=use_images)
+    robot = SimRobot(env, p, kind, n_objects, capture=use_images)
+    p.on_step = robot._on_step if use_images else None   # per-step capture for the memory
+    delta_fn = None
+    if memory == "evomem":
+        import torch
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+        from tools.compute_delta_tokens import load_encoder, to_tensor
+        tok = load_encoder("cuda" if torch.cuda.is_available() else "cpu")
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+
+        @torch.no_grad()
+        def delta_fn(fu, fv):
+            x = torch.stack([to_tensor(fu, device), to_tensor(fv, device)])[None]
+            rope = tok._rope(x)
+            y = tok.backbone(x)
+            return tok.encode(y[:, 0], y[:, 1], rope).reshape(-1).cpu().numpy()
+
     executor = NTPExecutor(model, programs, eop_threshold=eop_threshold)
     results = []
     t0 = time.time()
@@ -228,6 +278,11 @@ def evaluate(ckpt: str, data: str, max_episodes: int | None = None, replay: bool
         ep, m = episodes[i], meta[i]
         reset_episode(env, p, kind, m["spec"], m["seed"])
         robot.reset_state()
+        if memory == "evomem":
+            from .evomem import StateEvolutionMemory, history_arg_ids
+            arg_fn, _ = history_arg_ids(programs)
+            executor.memory = StateEvolutionMemory(n_objects=n_objects, program_ids=programs.id,
+                                                   arg_fn=arg_fn, lag=lag, delta_fn=delta_fn)
         frame_err = float(np.abs(robot.observe() - ep.frames[0]).max())
         demo = demo_api_calls(ep, programs)
         if replay:
@@ -287,12 +342,16 @@ def main(argv=None):
     ap.add_argument("--eop-threshold", type=float, default=0.5)
     ap.add_argument("--api-budget", type=float, default=2.0, help="max API calls, as a multiple of the demo's")
     ap.add_argument("--render", action="store_true", help="open the MuJoCo viewer")
+    ap.add_argument("--memory", choices=["none", "evomem"], default="none",
+                    help="evomem: drive the 33-slot memory with live DINOv3+DeltaTok deltas "
+                         "(needs a GPU; renders the agentview camera)")
+    ap.add_argument("--lag", type=int, default=15, help="delta-token lag (must match training)")
     ap.add_argument("--out", help="write per-episode results + summary as JSON")
     args = ap.parse_args(argv)
     if not args.render:
         os.environ.setdefault("MUJOCO_GL", "egl")
     evaluate(args.ckpt, args.data, args.max_episodes, args.replay, args.render, args.eop_threshold,
-             args.api_budget, args.out)
+             args.api_budget, args.out, memory=args.memory, lag=args.lag)
 
 
 if __name__ == "__main__":
