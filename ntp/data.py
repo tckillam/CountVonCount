@@ -139,7 +139,7 @@ def load_h5_episodes(path: str, frame_fn: Callable[..., np.ndarray] = object_sta
     episodes, obj_keys = [], None
     for file_path in files:
         with h5py.File(file_path, "r") as f:
-            if "format" in f.attrs and str(f.attrs["format"]) != "raw_trace_v1":
+            if "format" in f.attrs and str(f.attrs["format"]) not in ("raw_trace_v1", "cvc_v1"):
                 print(f"load_h5_episodes: skipping {file_path} (format {f.attrs['format']})")
                 continue
             for key in sorted(f.keys()):

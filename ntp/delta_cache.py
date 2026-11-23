@@ -19,10 +19,21 @@ class DeltaTokenCache:
 
     def __init__(self, path: str, lag: int = 15, mode: str = "r"):
         self.f = h5py.File(path, mode)
-        if str(self.f.attrs.get("format", "")) != "delta_tokens_v1":
-            raise ValueError(f"{path}: not a delta_tokens_v1 cache")
+        fmt = str(self.f.attrs.get("format", ""))
+        if fmt == "delta_tokens_v1":                     # the compute-time cache
+            self._pairs_ds, self._tokens_ds = "pairs_l{lag}", "tokens_l{lag}"
+        elif fmt == "cvc_v1":                            # the distribution format: tokens embedded
+            if int(self.f.attrs.get("delta_lag", -1)) != lag:
+                raise ValueError(f"{path}: file has delta_lag {self.f.attrs.get('delta_lag')}, want {lag}")
+            self._pairs_ds, self._tokens_ds = "delta_pairs", "delta_tokens"
+        else:
+            raise ValueError(f"{path}: not a delta_tokens_v1 or cvc_v1 file")
+        self.format = fmt
         self.lag = lag
-        self.keys = [k.decode() if isinstance(k, bytes) else str(k) for k in self.f["keys"][()]]
+        if fmt == "cvc_v1":
+            self.keys = sorted(self.f.keys())            # groups are the episodes themselves
+        else:
+            self.keys = [k.decode() if isinstance(k, bytes) else str(k) for k in self.f["keys"][()]]
         self._index: dict[tuple[str, int], int] | None = None
         self._pairs: dict[tuple[int, int], np.ndarray] = {}
         self._ei = -1
@@ -32,8 +43,9 @@ class DeltaTokenCache:
         return len(self.keys)
 
     def has_lag(self, lag: int) -> bool:
-        g = self.f[self.keys[0]]
-        return f"pairs_l{lag}" in g
+        if self.format == "cvc_v1":
+            return int(self.f.attrs.get("delta_lag", -1)) == lag
+        return f"pairs_l{lag}" in self.f[self.keys[0]]
 
     def _resolve(self, ep) -> int:
         """Group index for an ntp.data.Episode (or (task_id, seed) tuple)."""
@@ -53,8 +65,8 @@ class DeltaTokenCache:
         def fn(u: int, v: int):
             if ei != self._ei:                       # (re)load this episode's pair table
                 g = self.f[self.keys[ei]]
-                pairs = g[f"pairs_l{self.lag}"][()]
-                tokens = g[f"tokens_l{self.lag}"][()]
+                pairs = g[self._pairs_ds.format(lag=self.lag)][()]
+                tokens = g[self._tokens_ds.format(lag=self.lag)][()]
                 self._pairs = {(int(u), int(v)): t for (u, v), t in zip(pairs, tokens)}
                 self._ei = ei
             tok = self._pairs.get((int(u), int(v)))
@@ -67,7 +79,7 @@ class DeltaTokenCache:
         """(pairs, tokens) for one episode given its attribute mapping (task_id, seed)."""
         ei = self._resolve((str(attrs.get("task_id", "")), int(attrs.get("seed", -1))))
         g = self.f[self.keys[ei]]
-        return g[f"pairs_l{self.lag}"][()], g[f"tokens_l{self.lag}"][()]
+        return g[self._pairs_ds.format(lag=self.lag)][()], g[self._tokens_ds.format(lag=self.lag)][()]
 
     def resolve_all(self, eps) -> None:
         """Fail early if any episode is missing from the cache."""
