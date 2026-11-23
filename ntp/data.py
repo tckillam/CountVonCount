@@ -99,12 +99,31 @@ def to_spec_window(idx: np.ndarray, start: int, end: int) -> tuple[int, int]:
 # Loading
 # ------------------------------------------------------------------------------------------------
 
+PRIMITIVES = ("move_to", "grip", "release", "home")
+
+
+def drop_noop_calls(events: Sequence[Event], primitives: Sequence[str] = PRIMITIVES) -> list[Event]:
+    """Remove primitive calls that took zero sim steps (start == end), re-indexing parents.
+
+    Such a call found its target already satisfied (e.g. move_to(cube, above) right after move_to(cube, safe),
+    when the safe height is within tolerance of "above"), so it changed nothing. Keeping it gives NTP two
+    targets for one input (the no-op call, then the next call, from the same state) and a reactive policy
+    repeats the no-op forever. Dropped, the target from that state is simply the next real call.
+    """
+    keep = [i for i, e in enumerate(events) if not (e.name in primitives and e.end == e.start)]
+    new = {old: k for k, old in enumerate(keep)}
+    return [Event(events[i].name, events[i].args, new[events[i].parent] if events[i].parent >= 0 else -1,
+                  events[i].start, events[i].end, ok=events[i].ok) for i in keep]
+
+
 def load_h5_episodes(path: str, frame_fn: Callable[..., np.ndarray] = object_state_frames,
-                     success_only: bool = True,
-                     want_images: bool = True) -> tuple[list[Episode], list[str]]:
+                     success_only: bool = True, want_images: bool = True,
+                     drop_noops: bool = True) -> tuple[list[Episode], list[str]]:
     """Load episodes written by datasets/collect.py. `path` may be a single file, a directory
     (every *.h5 raw trace in sorted order = the canonical episode order that ntp/delta_cache.py
-    mirrors) or a glob. Returns (episodes, object_names)."""
+    mirrors) or a glob. Returns (episodes, object_names).
+
+    drop_noops: remove zero-step primitive calls (see `drop_noop_calls`)."""
     import glob
     import os
 
@@ -139,6 +158,8 @@ def load_h5_episodes(path: str, frame_fn: Callable[..., np.ndarray] = object_sta
                 events = [Event(n, a, int(p), int(s), int(e), ok=bool(o)) for
                           n, a, p, s, e, o in zip(names, args, ev["parent"][()], ev["start"][()],
                                                   ev["end"][()], oks)]
+                if drop_noops:
+                    events = drop_noop_calls(events)
                 obj_pos, eef_pos = g["obj_pos"][()], g["eef_pos"][()]
                 # Absent / padded slots: `obj_valid` in raw traces (collect_ntp.py), all-zero positions in the
                 # older format (collect_memory.py). Put them at the gripper so their relative offset is 0.
@@ -266,9 +287,14 @@ def _replay_memory(ep: Episode, programs: ProgramSet, samples: list[Sample], mem
         last = t
 
 
+def _args_key(s: Sample) -> tuple:
+    return tuple(sorted((k, np.asarray(v).tobytes(), bool(m)) for k, (v, m) in s.args.items()))
+
+
 def find_reactive_ambiguities(episodes: Sequence[Episode], samples: Sequence[Sample],
                               atol: float = 1e-3) -> list[tuple[Sample, Sample]]:
-    """Consecutive steps of the same call whose inputs are identical but whose targets differ.
+    """Consecutive steps of the same call whose inputs are identical but whose targets (program, EOP or API
+    arguments) differ.
 
     NTP's core is reactive: (program, spec window, state) fully determines its output. If an expert
     makes a call that leaves the state unchanged (e.g. `release` with the gripper already open) and
@@ -284,7 +310,7 @@ def find_reactive_ambiguities(episodes: Sequence[Episode], samples: Sequence[Sam
         frames = episodes[steps[0].exec_ep].frames
         for a, b in zip(steps, steps[1:]):
             same_in = np.allclose(frames[a.state_t], frames[b.state_t], atol=atol)
-            if same_in and (a.target_prog, a.eop) != (b.target_prog, b.eop):
+            if same_in and (a.target_prog, a.eop, _args_key(a)) != (b.target_prog, b.eop, _args_key(b)):
                 out.append((a, b))
     return out
 

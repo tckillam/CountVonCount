@@ -1,8 +1,4 @@
-pdfs/
-.venv/
-__pycache__/
-*.pyc
-.pytest_cache/
+__pycache__
 checkpoints/
 MUJOCO_LOG.TXT
 datasets/*.h5
@@ -11,4 +7,5 @@ hf_cache/
 pip_cache/
 tmp/
 tools/deltatok/
-results/*.png
+results/
+marc-dev-docs/

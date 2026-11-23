@@ -250,8 +250,24 @@ class RobotAPI(Protocol):
 
 `call("move_to", {"obj": "cube_3", "mode": "above"})`, `call("grip", {})` and `call("release", {})` map
 directly onto `TracedPrimitives` in `datasets/collect.py`. That class already has `move_to(obj, mode)`,
-`close_gripper()` and `release()`, so the adapter is a few lines. `call` may return the frames observed
-while the API ran (used by memory). Otherwise the executor reads a frame after the call.
+`close_gripper()` and `release()`. `call` may return the frames observed while the API ran (used by
+memory). Otherwise the executor reads a frame after the call.
+
+### Sim rollout evaluation (`ntp/rollout.py`)
+
+`SimRobot` is that adapter for all six tasks. The model only outputs `(api, obj, mode)`; `SimRobot` re-derives
+what the expert passes on top (tolerances, step limits, slow counted motions, which object is held) with the
+expert's own rules. For each episode of a data file, the scene is rebuilt from its stored task and seed, the
+episode's own frames are the task spec, and success is `env._check_success()`.
+
+```bash
+uv run python -m ntp.rollout --ckpt checkpoints/stack.pt  --data datasets/stack_test.h5 --out results/rollout_stack.json
+uv run python -m ntp.rollout --ckpt checkpoints/button.pt --data datasets/button_val.h5   # also reports count errors
+uv run python -m ntp.rollout --ckpt checkpoints/stack.pt  --data datasets/stack_test.h5 --replay   # adapter check
+```
+
+`--replay` sends the demo's own API calls instead of the model's. It should succeed on every episode; if
+not, the adapter has drifted from the expert (`tests/test_rollout.py` checks this).
 
 ---
 
@@ -330,6 +346,13 @@ There are two fixes:
 
 - **For plain NTP:** only call `release()` in `pick` when the gripper is closed (or drop it). The toy
   fixture does this (`ToyBlocks(always_release=False)`).
+- **Zero-step calls (fixed in the loader).** A `move_to` whose target is already within tolerance takes 0
+  sim steps. In stacking, the transit height (0.95) is 5 mm from "above" for a cube on the table, so 17% of
+  `move_to(cube, above)` calls right after `move_to(cube, safe)` are no-ops, and the model looped on
+  `above` in every sim rollout (0/3). `load_h5_episodes` drops such calls by default (`drop_noop_calls`):
+  they changed nothing, so the target from that state is the next real call. This took stacking from 753
+  ambiguous steps to 0 and sorting from 10 to 0. The detector also compares API arguments now; it
+  previously missed this because both targets are `move_to`, only the mode differs.
 - **This is the project's thesis in miniature.** Counting tasks (press the button *n* times) are made of
   exactly these state-preserving repetitions. Reactive NTP *cannot* solve them; memory is what breaks the
   tie. The detector is a cheap way to show which steps of a counting dataset need memory.
