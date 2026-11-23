@@ -1,6 +1,6 @@
 ﻿"""
 ntp_samples.py: derive training samples from a RAW-TRACE file (see collect_ntp.py and
-DatasetFormatSuggestion.md). Works for every NTP task (stacking, sorting, cleanup) and any raw trace.
+docs/datasets.md). Works for every NTP task (stacking, sorting, cleanup) and any raw trace.
 
 The raw trace is the single source of truth. A samples file holds only INDEX CARDS: one card per program call,
 pointing back into the raw trace. No observation features are baked in. Each model builds its own observation

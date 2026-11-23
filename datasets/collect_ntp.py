@@ -18,7 +18,7 @@ Program hierarchies (leaf APIs: move_to(obj, mode), grip, release):
     place = move_to(dest, safe), move_to(dest, stack), release, move_to(dest, safe)
     drop  = move_to(dest, safe), move_to(dest, over),  release, move_to(dest, safe)
 
-The raw trace is the single source of truth (see DatasetFormatSuggestion.md). Baseline NTP and
+The raw trace is the single source of truth (see docs/datasets.md). Baseline NTP and
 CountVonCount each derive their own training samples from it (ntp_samples.py). One group `ep_XXXXX` per kept
 episode, T = n_steps, every per-step array has T+1 rows (the last row is the terminal obs with a zero action):
 

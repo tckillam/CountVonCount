@@ -20,7 +20,7 @@ replay from seeds (Option 2) stays as a fallback, not the plan.
   - [x] Confirm DeltaTok checkpoint `Amazon-FAR/deltatok-kinetics` (Apache-2.0), encoder `gΔ` + decoder `hΔ`
   - [x] 512×512 input, both frozen; decoder only for validation, discarded in the final model
   - [x] Delta token is 768-d; frame pairs 15 steps apart; note the `[::-1]` flip in `collect.py:80`
-  - [x] Keep `DatasetFormatSuggestion.md` as the interface with the dataset colleague
+  - [x] Dataset formats agreed and documented in `docs/datasets.md` (was DatasetFormatSuggestion.md, now deleted)
 
 - [x] **2. Set up RS1 and smoke-test the DINO/DeltaTok pipeline (end to end)** — complete 2026-11-20, all 9 real-weight checks PASS (re-verified on the rebased branch)
   - [x] 2.1 Keep everything local and untracked: append `.venv/`, `weights/`, `hf_cache/`, `pip_cache/`, `tmp/`, `checkpoints/` to `~/marcb/CountVonCount/.git/info/exclude`; verify with `git status --ignored` that none of them would be committed.
@@ -88,3 +88,12 @@ replay from seeds (Option 2) stays as a fallback, not the plan.
   - [ ] Report side-by-side success rates and failure modes; document exact versions/config.
   - [ ] Counting later: `raw_trace_v1` gives per-step `count` (ground-truth counter), `eef_quat`, `gripper_qpos`, a wrist camera, and per-call `ok` = "counter +1" — use `count` to validate that the memory actually tracks the counter.
   - [ ] Only after this is complete, start the counting tasks (button/bowl/pepper).
+  - [ ] Dataset: build `cvc_v1` files for every task (docs/datasets.md section B) with
+        `tools/make_cvc_dataset.py` (raw traces + token cache -> tokens embedded, `delta_lag` +
+        encoder revisions stamped), and push them to HF `CSC2626/cvc` at the end.
+  - [ ] Later: re-evaluate with `--pair task` (the paper's protocol: spec = a different demo of the same task)
+        to test spec-distribution generalization. All runs so far use Theo's `pair=self` (easier; he flags it as
+        optimistic in docs/training_and_eval.md). One-flag retrain + rollout re-eval.
+  - [ ] Later: adversarial-condition eval (paper section VII-A): after each successful stack, apply a random
+        force to the towers with p=25%, compare recovery NTP vs CountVonCount (paper: reactive 0.863->0.663,
+        GRU 0.884->0.422). Not implemented in ntp/rollout.py — needs a disturbance hook in the eval loop.

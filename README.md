@@ -85,7 +85,7 @@ program hierarchy for clean-up, so the one above is our design.
 
 #### Raw-trace format (`collect_ntp.py`)
 
-The collector writes the unified **raw trace** from `DatasetFormatSuggestion.md`. Baseline NTP and
+The collector writes the unified **raw trace** from `docs/datasets.md`. Baseline NTP and
 CountVonCount each build their training samples from it. `T = n_steps`, and every per-step array has `T + 1` rows:
 
 | Key | Shape / dtype | Contents |

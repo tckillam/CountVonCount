@@ -8,7 +8,7 @@
 event index, there are no vocabulary attributes, images are only 128 px and off by default, and the language
 instruction is only an episode attribute. These are the memory tasks, so they are the ones the VLA needs most.
 
-Background: `DatasetFormatSuggestion.md` (the agreed raw-trace idea), README section "Raw-trace format".
+Background: `docs/datasets.md` (the adopted raw-trace formats), README section "Raw-trace format".
 
 ---
 
