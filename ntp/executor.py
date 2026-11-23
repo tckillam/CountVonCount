@@ -152,29 +152,36 @@ class NTPExecutor:
                 res = self.robot.call(api, args)
                 if isinstance(res, CallResult):
                     frames, cstates, ok = res.frames, res.states, res.ok
-                else:
-                    frames, cstates, ok = res, None, True           # legacy: frames only
-                n_steps = 0 if cstates is None else len(cstates)
-                if cstates is None and frames is not None:
-                    n_steps = len(frames)
-                if n_steps == 0:
-                    # Zero-step call: its target was already satisfied, nothing moved. Mirror
-                    # ntp.data.drop_noop_calls — it must not enter the memory stream (a memory
-                    # step without a physical sim step desyncs the delta lag, and the history
-                    # entry is one training never showed). Still counted against the budget.
-                    continue
-                self.result.api_calls.append((api, args))
-                if frames is None:
-                    frames = self._memory_frame()[None]
-                frames = np.asarray(frames, np.float32)
-                cstates = None if cstates is None else np.asarray(cstates, np.float32)
-                # replay every control step the call covered, exactly like training does
-                if cstates is not None:
+                    n_steps = 0 if cstates is None else len(cstates)
+                    if cstates is None and frames is not None:
+                        n_steps = len(frames)
+                    if n_steps == 0:
+                        # Zero-step call (CallResult adapters report it explicitly): its target was
+                        # already satisfied, nothing moved. Mirror ntp.data.drop_noop_calls — it
+                        # must not enter the memory stream (a memory step without a physical sim
+                        # step desyncs the delta lag, and the history entry is one training never
+                        # showed). Still counted against the budget. NOTE: the eop check below is
+                        # skipped by the continue, so an adapter whose primitives return empty
+                        # CallResults must not rely on EOP from those calls.
+                        continue
+                    self.result.api_calls.append((api, args))
+                    if frames is None:
+                        frames = self._memory_frame()[None]
+                    frames = np.asarray(frames, np.float32)
+                    cstates = np.asarray(cstates, np.float32)
                     paired = frames if frames.shape[0] == cstates.shape[0] else None
                     for i in range(cstates.shape[0]):
                         self.memory.step(cstates[i], paired[i] if paired is not None else None)
                 else:
-                    for fr in frames:
+                    # legacy adapter (returns None or a bare frames array): the call ran; the
+                    # executor falls back to memory_frame()/observe() for the memory stream and
+                    # always counts the call. Never treated as zero-step.
+                    frames = None if res is None else np.asarray(res, np.float32)
+                    ok = True
+                    self.result.api_calls.append((api, args))
+                    if frames is None:
+                        frames = self._memory_frame()[None]
+                    for fr in np.asarray(frames, np.float32):
                         self.memory.step(None, fr)
                 self.memory.update_call(api, args, ok=ok, is_primitive=True)
             else:
