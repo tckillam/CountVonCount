@@ -11,8 +11,10 @@ NTPExecutor.run (Algorithm 1) drive the robot through the primitives. Success = 
 
 The RobotAPI adapter wraps datasets.collect_ntp.NTPPrimitives (the same primitives that recorded
 the demos) and reports per-step states/frames per call, exactly as the executor's memory expects.
-For memory checkpoints, pass --lag/--delta-encoder to give the memory live DINOv3+DeltaTok deltas
-(closed loop: the pairs were never seen in training, so a cache cannot serve them).
+For memory checkpoints the deltas are computed live (DINOv3 + DeltaTok on the model's own frames —
+closed loop: those pairs were never seen in training, so a cache cannot serve them).
+--oracle-context (debug) instead feeds the memory the EXPERT's replay stream (pixel-free, cached
+tokens — exactly the training contexts), isolating context-content failures from closed-loop ones.
 """
 import argparse
 import json
@@ -98,7 +100,23 @@ class RobotAdapter:
             raise KeyError(f"primitive {api!r} has no implementation")
         if api == "move_to":
             ok = bool(fn(args["obj"], args["mode"]))
-        else:                                    # grip / release / home
+        elif api == "grip":
+            fn()                                     # close_gripper
+            # the expert's composites kept `held`/`held_offset` bookkeeping that move_to's
+            # "stack"/"safe" modes compensate with; the model's grip call carries no object,
+            # so recover it from the simulator's own grasp check (ok = actually holding it)
+            ok = False
+            for i, k in enumerate(self.slots):
+                if self._valid()[i] and self.p.env.is_grasping(k):
+                    self.p.held, self.p.held_offset = k, np.zeros(3)
+                    self.p._measure_held_offset()
+                    ok = True
+                    break
+        elif api == "release":
+            fn()
+            self.p.held, self.p.held_offset = None, np.zeros(3)
+            ok = True
+        else:                                    # home
             res = fn()
             ok = True if res is None else bool(res)
         return CallResult(frames=(np.stack(self._buf_frames) if self._buf_frames else None),
@@ -121,6 +139,26 @@ def make_primitives(use_images, img_size, render=False):
     return env, prim
 
 
+def expert_snapshots(ep, programs, arg_fn, n_total: int, lag: int, cache) -> list:
+    """Training-faithful memory `read()` at every step of the EXPERT replay (pixel-free,
+    cached tokens) — the oracle context, and a reference for context-diff debugging.
+    NOTE: reset() already consumes step 0, so the loop starts at t=1."""
+    from ntp.evomem import StateEvolutionMemory
+    mem = StateEvolutionMemory(n_objects=n_total, program_ids=programs.id, arg_fn=arg_fn,
+                               lag=lag, token_fn=cache.token_fn(ep))
+    mem.reset(ep.states[0], None)
+    order = sorted(range(len(ep.events)), key=lambda i: (ep.events[i].end, -i))
+    ptr, snaps = 0, [mem.read().copy()]          # t = 0
+    for t in range(1, len(ep.states)):
+        mem.step(ep.states[t], None)
+        while ptr < len(order) and ep.events[order[ptr]].end <= t:
+            e = ep.events[order[ptr]]
+            mem.update_call(e.name, e.args, ok=e.ok, is_primitive=programs.is_primitive(e.name))
+            ptr += 1
+        snaps.append(mem.read().copy())
+    return snaps
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -134,6 +172,9 @@ def main():
                     help="live MuJoCo viewer (needs X11, e.g. MobaXterm); implies --record off-screen too")
     ap.add_argument("--record-failures-only", action="store_true",
                     help="with --record: keep videos of failed rollouts only")
+    ap.add_argument("--oracle-context", action="store_true",
+                    help="debug: feed the memory the EXPERT's replay stream (pixel-free, cached "
+                         "tokens — the training contexts) instead of the model's own steps")
     ap.add_argument("--device", default="cuda" if __import__("torch").cuda.is_available() else "cpu")
     ap.add_argument("--json", help="write per-episode results here")
     args = ap.parse_args()
@@ -154,11 +195,41 @@ def main():
     prim.on_step = adapter._on_step         # per-step capture during every primitive call
 
     memory = NullMemory()
+    oracle = None
     if has_memory:
         from ntp.evomem import StateEvolutionMemory, history_arg_ids
         arg_fn, _ = history_arg_ids(programs)
-        delta_fn = None
-        if args.device.startswith("cuda"):
+        mem_shape = StateEvolutionMemory(n_objects=n_total, program_ids=programs.id,
+                                         arg_fn=arg_fn, lag=args.lag).shape
+        if args.oracle_context:
+            if not args.device.startswith("cuda"):
+                raise SystemExit("--oracle-context builds cached-token snapshots; needs the GPU "
+                                 "only for model rollouts, so run it on the GPU box")
+            from ntp.delta_cache import DeltaTokenCache
+            cache = DeltaTokenCache("/mnt/data/ramy/cvc/delta_tokens.h5", lag=args.lag)
+
+            class OracleMemory:
+                """Serves the EXPERT's replay snapshots instead of the model's own stream."""
+
+                def __init__(self):
+                    self.shape, self.snaps, self._t = mem_shape, {}, -1
+
+                def reset(self, *a, **k):
+                    self._t = -1
+
+                def step(self, *a, **k):
+                    self._t += 1
+
+                def update_call(self, *a, **k):
+                    pass
+
+                def read(self):
+                    return self.snaps[min(max(self._t, 0), len(self.snaps) - 1)]
+
+            oracle = OracleMemory()
+            memory = oracle
+            print("oracle context: expert replay snapshots (cached tokens)")
+        else:
             from tools.compute_delta_tokens import load_encoder, to_tensor
             import torch
             tok = load_encoder(args.device)
@@ -169,8 +240,8 @@ def main():
                 rope = tok._rope(x)
                 y = tok.backbone(x)
                 return tok.encode(y[:, 0], y[:, 1], rope).reshape(-1).cpu().numpy()
-        memory = StateEvolutionMemory(n_objects=n_total, program_ids=programs.id,
-                                      arg_fn=arg_fn, lag=args.lag, delta_fn=delta_fn)
+            memory = StateEvolutionMemory(n_objects=n_total, program_ids=programs.id,
+                                          arg_fn=arg_fn, lag=args.lag, delta_fn=delta_fn)
 
     exec_ = NTPExecutor(model, programs, memory, max_depth=8, max_steps_per_call=50,
                         max_api_calls=500, device=args.device)
@@ -183,6 +254,11 @@ def main():
         prim.reset()
         adapter.ep_frames.clear()
         adapter._buf_states.clear(), adapter._buf_frames.clear()
+        if oracle is not None:
+            from ntp.delta_cache import DeltaTokenCache
+            cache = DeltaTokenCache("/mnt/data/ramy/cvc/delta_tokens.h5", lag=args.lag)
+            oracle.snaps = expert_snapshots(ep, programs, arg_fn, n_total, args.lag, cache)
+            oracle._t = -1
         # the shared harness's API budget: 2x the demo's own API calls (never below demo + 10)
         demo_apis = sum(1 for e in ep.events if programs.is_primitive(e.name))
         exec_.max_api = max(2 * demo_apis, demo_apis + 10)

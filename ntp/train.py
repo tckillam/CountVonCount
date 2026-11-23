@@ -247,17 +247,35 @@ def main(argv=None):
                              lag=args.lag)
         if args.delta_cache:
             from .delta_cache import DeltaTokenCache
-            cache = DeltaTokenCache(args.delta_cache, lag=args.lag)
-            if not cache.has_lag(args.lag):
+            caches = [DeltaTokenCache(p, lag=args.lag) for p in
+                      (s.strip() for s in args.delta_cache.split(",")) if s.strip()]
+            if not any(c.has_lag(args.lag) for c in caches):
                 raise SystemExit(f"--delta-cache has no tokens for lag {args.lag}")
-            try:
-                cache.resolve_all(episodes)
-            except KeyError as e:
-                raise SystemExit(f"--delta-cache: {e}") from e
-            print(f"delta cache: {len(cache)} groups, lag {args.lag}, all "
-                  f"{len(episodes)} episodes resolved")
+
+            def token_fn(ep):                        # first cache that carries this episode
+                for c in caches:
+                    try:
+                        return c.token_fn(ep)
+                    except KeyError:
+                        continue
+                raise KeyError(f"delta caches {args.delta_cache} have no episode for "
+                               f"(task_id={ep.task_id!r}, seed={ep.seed})")
+
+            missing = [ep for ep in episodes
+                       if not any((ep.task_id, ep.seed) in c.index_keys() for c in caches)]
+            if missing:
+                raise SystemExit(f"--delta-cache: {len(missing)} train episodes missing tokens, "
+                                 f"e.g. {(missing[0].task_id, missing[0].seed)}")
+            v_missing = 0
+            if args.val_data:
+                v_eps_preview, _ = load_h5_episodes(args.val_data, want_images=False)
+                v_missing = sum(1 for ep in v_eps_preview
+                                if not any((ep.task_id, ep.seed) in c.index_keys() for c in caches))
+            print(f"delta cache: {[os.path.basename(p) for p in args.delta_cache.split(',')]} "
+                  f"lag {args.lag} ({v_missing} val episodes without tokens -> those delta rows "
+                  f"stay invalid)")
             memory_for_episode = lambda ep, ei: StateEvolutionMemory(  # noqa: E731
-                **memory_kwargs, token_fn=cache.token_fn(ep))
+                **memory_kwargs, token_fn=token_fn(ep))
         else:
             memory_factory = lambda: StateEvolutionMemory(**memory_kwargs)  # noqa: E731
             if all(ep.memory_frames is None for ep in episodes):

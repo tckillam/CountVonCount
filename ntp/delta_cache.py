@@ -47,13 +47,22 @@ class DeltaTokenCache:
             return int(self.f.attrs.get("delta_lag", -1)) == lag
         return f"pairs_l{lag}" in self.f[self.keys[0]]
 
+    def index_keys(self) -> set:
+        """The (task_id, seed) identities this cache covers."""
+        if self._index is None:
+            self._build_index()
+        return set(self._index)
+
+    def _build_index(self) -> None:
+        self._index = {}
+        for i, key in enumerate(self.keys):
+            g = self.f[key]
+            self._index[(str(g.attrs.get("task_id", "")), int(g.attrs.get("seed", -1)))] = i
+
     def _resolve(self, ep) -> int:
         """Group index for an ntp.data.Episode (or (task_id, seed) tuple)."""
         if self._index is None:
-            self._index = {}
-            for i, key in enumerate(self.keys):
-                g = self.f[key]
-                self._index[(str(g.attrs.get("task_id", "")), int(g.attrs.get("seed", -1)))] = i
+            self._build_index()
         task_id, seed = ep if isinstance(ep, tuple) else (ep.task_id, ep.seed)
         if (task_id, seed) not in self._index:
             raise KeyError(f"delta cache has no episode for (task_id={task_id!r}, seed={seed})")
