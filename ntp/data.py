@@ -68,6 +68,11 @@ class Episode:
         """Call structure, used to pair an episode with a spec demo of the same shape."""
         return tuple((e.name, e.parent) for e in self.events)
 
+    def instance(self) -> tuple:
+        """The task instance: every non-primitive call with its arguments (which objects go where, in which
+        order). Two demos of one instance differ only in the object layout."""
+        return tuple((e.name, json.dumps(e.args, sort_keys=True)) for e in self.events if e.name not in PRIMITIVES)
+
 
 # ------------------------------------------------------------------------------------------------
 # Frames
@@ -102,6 +107,19 @@ def to_spec_window(idx: np.ndarray, start: int, end: int) -> tuple[int, int]:
 PRIMITIVES = ("move_to", "grip", "release", "home")
 
 
+def _reindex(events: Sequence[Event], keep: Sequence[int], replace: dict[int, Event] | None = None) -> list[Event]:
+    """Keep events[keep] (in order), re-indexing parents. `replace` maps an old index to the event that takes
+    its place (its parent is still an old index). Parents of kept events must themselves be kept.
+    Carries the events' `ok` flags through."""
+    replace = replace or {}
+    new = {old: k for k, old in enumerate(keep)}
+    out = []
+    for i in keep:
+        e = replace.get(i, events[i])
+        out.append(Event(e.name, e.args, new[e.parent] if e.parent >= 0 else -1, e.start, e.end, ok=e.ok))
+    return out
+
+
 def drop_noop_calls(events: Sequence[Event], primitives: Sequence[str] = PRIMITIVES) -> list[Event]:
     """Remove primitive calls that took zero sim steps (start == end), re-indexing parents.
 
@@ -110,20 +128,52 @@ def drop_noop_calls(events: Sequence[Event], primitives: Sequence[str] = PRIMITI
     targets for one input (the no-op call, then the next call, from the same state) and a reactive policy
     repeats the no-op forever. Dropped, the target from that state is simply the next real call.
     """
-    keep = [i for i, e in enumerate(events) if not (e.name in primitives and e.end == e.start)]
-    new = {old: k for k, old in enumerate(keep)}
-    return [Event(events[i].name, events[i].args, new[events[i].parent] if events[i].parent >= 0 else -1,
-                  events[i].start, events[i].end, ok=events[i].ok) for i in keep]
+    return _reindex(events, [i for i, e in enumerate(events) if not (e.name in primitives and e.end == e.start)])
+
+
+MERGE_KINDS = ("stacking", "sorting", "cleanup")   # task kinds whose consecutive moves are merged by default
+
+
+def merge_moves(events: Sequence[Event]) -> list[Event]:
+    """Fold each run of consecutive move_to calls on the same object, under the same parent, into one call
+    with the run's last mode (spanning the whole run), re-indexing parents.
+
+    The paper's API is pick = move_to(obj), grip; the approach is part of the API. Our expert spells it out
+    (safe -> above -> at), and for small objects "after safe" and "after above" are nearly the same state
+    with different next calls, which a reactive core can't tell apart. Merged, the NTP tasks become
+        pick  = [release], move_to(obj, at), grip, move_to(obj, safe)
+        place = move_to(dest, stack), release, move_to(dest, safe)
+        drop  = move_to(dest, over),  release, move_to(dest, safe)
+    and the rollout (ntp.rollout.SimRobot, merged=True) expands each merged call back into the expert's moves.
+    Not for the counting tasks: there press = move_to(button, press), move_to(button, above) is the count.
+    Only primitive runs are merged, so no merged event has children. The merged call's ok is the run's
+    last segment's.
+    """
+    keep, replace = [], {}
+    head = None              # index of the first move_to of the run that events[i - 1] belongs to
+    for i, e in enumerate(events):
+        # Primitives have no children, so consecutive sibling calls are adjacent in call order.
+        if (e.name == "move_to" and head is not None and events[head].parent == e.parent
+                and events[head].args.get("obj") == e.args.get("obj")):
+            h = events[head]
+            replace[head] = Event("move_to", dict(h.args, mode=e.args.get("mode")), h.parent,
+                                  h.start, e.end, ok=e.ok)
+            continue
+        keep.append(i)
+        head = i if e.name == "move_to" else None
+    return _reindex(events, keep, replace)
 
 
 def load_h5_episodes(path: str, frame_fn: Callable[..., np.ndarray] = object_state_frames,
-                     success_only: bool = True, want_images: bool = True,
-                     drop_noops: bool = True) -> tuple[list[Episode], list[str]]:
+                     success_only: bool = True, want_images: bool = True, drop_noops: bool = True,
+                     merge: bool | None = None) -> tuple[list[Episode], list[str]]:
     """Load episodes written by datasets/collect.py. `path` may be a single file, a directory
     (every *.h5 raw trace in sorted order = the canonical episode order that ntp/delta_cache.py
     mirrors) or a glob. Returns (episodes, object_names).
 
-    drop_noops: remove zero-step primitive calls (see `drop_noop_calls`)."""
+    drop_noops: remove zero-step primitive calls (see `drop_noop_calls`).
+    merge: fold consecutive same-object moves (see `merge_moves`); None = on for the NTP task kinds
+    (`MERGE_KINDS`, from the file / episode attr task_kind), off otherwise."""
     import glob
     import os
 
@@ -158,6 +208,10 @@ def load_h5_episodes(path: str, frame_fn: Callable[..., np.ndarray] = object_sta
                 events = [Event(n, a, int(p), int(s), int(e), ok=bool(o)) for
                           n, a, p, s, e, o in zip(names, args, ev["parent"][()], ev["start"][()],
                                                   ev["end"][()], oks)]
+                kind = str(f.attrs.get("task_kind") or g.attrs.get("task_kind") or "")
+                do_merge = merge if merge is not None else kind in MERGE_KINDS
+                if do_merge:
+                    events = merge_moves(events)
                 if drop_noops:
                     events = drop_noop_calls(events)
                 obj_pos, eef_pos = g["obj_pos"][()], g["eef_pos"][()]
@@ -174,6 +228,19 @@ def load_h5_episodes(path: str, frame_fn: Callable[..., np.ndarray] = object_sta
                 # ^ memory states: raw positions, invalid slots zeroed (matches the fused state rows
                 #   of datasets/ntp_samples.py so both driving paths feed the memory identically)
     return episodes, obj_keys or []
+
+
+def load_h5_files(paths: str | Sequence[str], **kw) -> tuple[list[Episode], list[str]]:
+    """`load_h5_episodes` over several files (e.g. a dataset plus its spec demos), concatenated in order.
+    All files must use the same object slots."""
+    paths = [paths] if isinstance(paths, str) else list(paths)
+    episodes, names = [], None
+    for path in paths:
+        eps, n = load_h5_episodes(path, **kw)
+        if names is not None and n != names:
+            raise ValueError(f"{path}: object slots {n} differ from {names}")
+        episodes, names = episodes + eps, n
+    return episodes, names or []
 
 
 # ------------------------------------------------------------------------------------------------
@@ -195,19 +262,27 @@ class Sample:
     context: np.ndarray
 
 
-def pair_spec_episodes(episodes: Sequence[Episode], pair: str = "self", seed: int = 0) -> list[int]:
-    """For each episode, the index of the episode used as its task-spec demo."""
+def pair_spec_episodes(episodes: Sequence[Episode], pair: str = "self", seed: int = 0,
+                       match_structure: bool = True) -> list[int]:
+    """For each episode, the index of the episode used as its task-spec demo.
+
+    "self": its own demo. "task" (the paper's setting): another demo of the same task instance (same task id,
+    same objects and goals: `Episode.instance`), i.e. the same task in a different layout, drawn at random;
+    itself only if there is no other. Training also requires the same call structure (`match_structure`) so
+    the scope labels line up; rollouts don't need labels and pass False."""
     if pair == "self":
         return list(range(len(episodes)))
     if pair != "task":
         raise ValueError(f"unknown pairing {pair!r}")
     rng = np.random.default_rng(seed)
+    def key(ep):
+        return (ep.task_id, ep.instance()) + ((ep.signature(),) if match_structure else ())
     groups: dict[tuple, list[int]] = {}
     for i, ep in enumerate(episodes):
-        groups.setdefault((ep.task_id, ep.signature()), []).append(i)
+        groups.setdefault(key(ep), []).append(i)
     out = []
     for i, ep in enumerate(episodes):
-        others = [j for j in groups[(ep.task_id, ep.signature())] if j != i]
+        others = [j for j in groups[key(ep)] if j != i]
         out.append(int(rng.choice(others)) if others else i)
     return out
 

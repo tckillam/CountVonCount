@@ -27,7 +27,7 @@ from typing import Any
 
 import numpy as np
 
-from .data import Episode, load_h5_episodes, object_state_frames, subsample_index
+from .data import Episode, load_h5_episodes, load_h5_files, object_state_frames, pair_spec_episodes, subsample_index
 from .executor import NTPExecutor
 
 DATASETS = Path(__file__).resolve().parents[1] / "datasets"
@@ -52,8 +52,13 @@ class SimRobot:
     same call has the same effect as in the demos.
     """
 
-    def __init__(self, env, prims, kind: str, n_objects: int, capture: bool = False):
+    # merged=True: the model was trained on merged moves (ntp.data.merge_moves); each merged move_to is run as
+    # the expert's sequence of moves it replaced.
+    EXPAND = {"at": ("safe", "above", "at"), "stack": ("safe", "stack"), "over": ("safe", "over")}
+
+    def __init__(self, env, prims, kind: str, n_objects: int, merged: bool = False, capture: bool = False):
         self.env, self.p, self.kind = env, prims, kind
+        self.merged = merged and kind in NTP_KINDS
         self.counting = kind not in NTP_KINDS
         self.slots = list(prims.obj_keys)
         if len(self.slots) > n_objects:
@@ -108,13 +113,24 @@ class SimRobot:
     def _present(self, obj: str) -> bool:
         return obj in self.slots and bool(self.env.slot_valid[self.slots.index(obj)])
 
+    def arg_mask(self, head: str, choices):
+        """Executor hook: move_to can only target objects that are in the scene."""
+        return np.array([self._present(c) for c in choices]) if head == "obj" else None
+
     # primitives ---------------------------------------------------------------------------------
     def call(self, api: str, args: dict[str, Any]):
         self._buf_states.clear(), self._buf_frames.clear()
         if api == "move_to" and not self._present(args["obj"]):
             self.invalid_calls += 1            # e.g. a padded slot: nothing to move to, the arm stays put
             return None                        # the executor's zero-step guard skips it in the memory
-        (self._call_counting if self.counting else self._call_ntp)(api, args)
+        if self.counting:
+            self._call_counting(api, args)
+        elif api == "move_to" and self.merged:
+            for mode in self.EXPAND.get(args["mode"], (args["mode"],)):
+                self._call_ntp(api, dict(args, mode=mode))
+                self.last_obj = args["obj"]
+        else:
+            self._call_ntp(api, args)
         if api == "move_to":
             self.last_obj, self.last_mode = args["obj"], args["mode"]
         else:
@@ -230,14 +246,19 @@ def demo_api_calls(ep: Episode, programs) -> list[tuple[str, dict]]:
 
 def evaluate(ckpt: str, data: str, max_episodes: int | None = None, replay: bool = False, render: bool = False,
              eop_threshold: float = 0.5, api_budget: float = 2.0, out: str | None = None, verbose: bool = True,
-             memory: str = "none", lag: int = 15):
+             memory: str = "none", lag: int = 15,
+             pair: str | None = None, spec_data: list[str] | None = None):
     import h5py
     from .train import load_checkpoint
 
     model, programs, extra = load_checkpoint(ckpt)
     stride = int(extra.get("spec_stride", 10))
+    merged = bool(extra.get("merge_moves", False))     # checkpoints from before the merge: unmerged
     n_objects = model.obs_encoder.init_kwargs["n_objects"]
-    episodes, _ = load_h5_episodes(data)
+    episodes, _ = load_h5_episodes(data, merge=merged)
+    pair = pair or str(extra.get("pair", "self"))
+    pool = episodes + (load_h5_files(spec_data, merge=merged)[0] if spec_data else [])
+    spec_of = pair_spec_episodes(pool, pair, seed=0, match_structure=False)[:len(episodes)]
     with h5py.File(data, "r") as f:
         keys = [k for k in sorted(f.keys()) if f[k].attrs.get("success", True)]
         meta = [dict(seed=int(f[k].attrs["seed"]), spec=json.loads(f[k].attrs["spec"]), kind=episode_kind(f, f[k]))
@@ -254,7 +275,7 @@ def evaluate(ckpt: str, data: str, max_episodes: int | None = None, replay: bool
     logging.getLogger("robosuite_logs").setLevel(logging.ERROR)
     use_images = memory == "evomem"        # only the memory consumes pixels (live delta pairs)
     env, p = make_sim(kind, task_file, render, meta[0]["spec"], use_images=use_images)
-    robot = SimRobot(env, p, kind, n_objects, capture=use_images)
+    robot = SimRobot(env, p, kind, n_objects, merged=merged, capture=use_images)
     p.on_step = robot._on_step if use_images else None   # per-step capture for the memory
     delta_fn = None
     if memory == "evomem":
@@ -291,13 +312,15 @@ def evaluate(ckpt: str, data: str, max_episodes: int | None = None, replay: bool
             calls, aborted = demo, None
         else:
             executor.max_api = max(int(api_budget * len(demo)), len(demo) + 10)
-            spec = ep.frames[subsample_index(len(ep.frames), stride)]
+            sp = pool[spec_of[i]].frames
+            spec = sp[subsample_index(len(sp), stride)]
             res = executor.run(robot, spec)
             calls, aborted = res.api_calls, res.aborted
         ok = bool(env._check_success())
         r = dict(episode=keys[i], task_id=ep.task_id, seed=m["seed"], success=ok, api_calls=len(calls),
                  demo_api_calls=len(demo), aborted=aborted, invalid_calls=robot.invalid_calls,
-                 sim_steps=p.t, frame0_err=frame_err)
+                 sim_steps=p.t, frame0_err=frame_err, spec_is_self=spec_of[i] == i,
+                 spec_episode=spec_of[i] if spec_of[i] < len(episodes) else f"spec:{spec_of[i] - len(episodes)}")
         if kind not in NTP_KINDS:
             r.update(n=int(m["spec"]["n"]), count=int(env.counts()["count"]), terms=env.success_terms())
         results.append(r)
@@ -310,7 +333,9 @@ def evaluate(ckpt: str, data: str, max_episodes: int | None = None, replay: bool
     env.close()
 
     summary = summarize(results, kind)
-    summary.update(ckpt=ckpt, data=data, mode="replay" if replay else "model", seconds=round(time.time() - t0, 1))
+    summary.update(ckpt=ckpt, data=data, mode="replay" if replay else "model", merged=merged, pair=pair,
+                   spec_data=spec_data, spec_fallbacks=sum(r["spec_is_self"] for r in results) if pair == "task" else 0,
+                   seconds=round(time.time() - t0, 1))
     if verbose:
         print(json.dumps(summary, indent=1))
     if out:
@@ -347,11 +372,15 @@ def main(argv=None):
                          "(needs a GPU; renders the agentview camera)")
     ap.add_argument("--lag", type=int, default=15, help="delta-token lag (must match training)")
     ap.add_argument("--out", help="write per-episode results + summary as JSON")
+    ap.add_argument("--pair", choices=["self", "task"], default=None,
+                    help="task spec: the episode's own demo, or another demo of the same task (default: as trained)")
+    ap.add_argument("--spec-data", nargs="+", help="extra demos to draw same-task specs from (e.g. X_test_spec.h5)")
     args = ap.parse_args(argv)
     if not args.render:
         os.environ.setdefault("MUJOCO_GL", "egl")
     evaluate(args.ckpt, args.data, args.max_episodes, args.replay, args.render, args.eop_threshold,
-             args.api_budget, args.out, memory=args.memory, lag=args.lag)
+             args.api_budget, args.out, memory=args.memory, lag=args.lag,
+             pair=args.pair, spec_data=args.spec_data)
 
 
 if __name__ == "__main__":

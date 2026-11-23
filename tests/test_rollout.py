@@ -14,17 +14,25 @@ R._import_datasets()
 PRIMS = ("move_to", "grip", "release", "home")
 
 
-def _replay_matches(kind, spec, seed, run_expert):
+def _merged_calls(events):
+    """The expert's calls as a model trained with merge_moves would emit them."""
+    from ntp.data import Event, merge_moves
+    evs = [Event(e["name"], e["args"], e["parent"], 0, 0) for e in events]
+    return [(e.name, e.args) for e in merge_moves(evs) if e.name in PRIMS]
+
+
+def _replay_matches(kind, spec, seed, run_expert, merged=False):
     env, p = R.make_sim(kind, spec=spec if kind not in R.NTP_KINDS else None)
     try:
         R.reset_episode(env, p, kind, spec, seed)
         run_expert(env, p)
         assert env._check_success(), "expert itself failed; pick another seed"
         demo_frames = len(p.log["action"])
-        calls = [(e["name"], e["args"]) for e in p.events if e["name"] in PRIMS]
+        calls = (_merged_calls(p.events) if merged else
+                 [(e["name"], e["args"]) for e in p.events if e["name"] in PRIMS])
 
         R.reset_episode(env, p, kind, spec, seed)
-        robot = R.SimRobot(env, p, kind, n_objects=len(p.obj_keys))
+        robot = R.SimRobot(env, p, kind, n_objects=len(p.obj_keys), merged=merged)
         for api, args in calls:
             robot.call(api, args)
         assert env._check_success()
@@ -42,7 +50,8 @@ def test_replay_press_button():
 
 
 @pytest.mark.slow
-def test_replay_stacking():
+@pytest.mark.parametrize("merged", [False, True])
+def test_replay_stacking(merged):
     import collect_ntp as C
     split = json.load(open(R.DATASETS / "stack_split.json"))
     tid = split["test"][0]
@@ -55,4 +64,4 @@ def test_replay_stacking():
     env.set_task(tid)
     spec = dict(task_id=tid, goals=[list(g) for g in env.goals])
     env.close()
-    _replay_matches("stacking", spec, 0, expert)
+    _replay_matches("stacking", spec, 0, expert, merged)

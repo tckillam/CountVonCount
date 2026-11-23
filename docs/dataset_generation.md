@@ -82,6 +82,51 @@ wait
 The pieces were then merged in order (`_0`, `_1`, …) into `stack_train.h5`, `sort_train.h5`, `cleanup_train.h5`,
 renumbering episodes. Merging in a different order gives the same episodes in a different order.
 
+## Spec demos for `--pair task` (2026-11-22/23)
+
+`--pair task` conditions the model on **another demo of the same task instance**: same objects and goals, objects
+placed differently (the stricter "unseen layout" test; the NTP paper does not define its pairing precisely, see
+`docs/training_and_eval.md`, "Task-spec pairing"). Our test files have one demo per task, and so does
+`stack_train.h5`. `collect_spec_demos.py` records one more demo for each successful episode of a file: same `present`
+objects, goal order and constraints (copied from the episode's `spec` attr), new layout from a new seed. Same objects
+and order matter: NTP hands demo step *k* to execution step *k*, so a demo with other objects or another pick order
+doesn't say what to pick. Source files are never modified; the new demos go to separate files.
+
+| File | Demos | Made from | Seeds |
+|---|---|---|---|
+| `stack_train_spec.h5` | 1 per episode of `stack_train.h5` (1000) | `stack_train.h5` | 20,000,000 + i×50 + attempt |
+| `sort_train_spec.h5` | 1 per episode of `sort_train.h5` (500) | `sort_train.h5` | 30,000,000 + i×50 + attempt |
+| `stack_test_spec.h5` / `sort_test_spec.h5` / `cleanup_test_spec.h5` | 1 per test episode | `*_test.h5` | 100,000,000 + i×50 + attempt |
+
+`i` is the source episode's index (its `ep_<i>` name is kept, and `spec_of_episode` names it), and the attempt counter
+restarts for every episode, so a seed depends only on the episode, never on the sharding or on other episodes'
+failures. Cleanup training (4 demos per task) and the counting files (2 to 27 per task) already hold several demos of
+each task *instance* and need none. Sorting training has 125 demos per task, but a sorting task is only the
+category→tray mapping: its demos have different objects and pick orders, so it needs its own spec demos too.
+Every source episode got one (none needed more than 50 attempts).
+
+```bash
+cd datasets
+for k in 0 1 2; do
+  uv run python collect_spec_demos.py --src stack_train.h5 --out spec_pieces/stack_train_spec_$k.h5 \
+    --seed0 20000000 --shard $k/3 &
+done
+for k in 0 1 2 3; do   # run after the others (4 processes at a time)
+  uv run python collect_spec_demos.py --src sort_train.h5 --out spec_pieces/sort_train_spec_$k.h5 \
+    --seed0 30000000 --shard $k/4 &
+done
+for t in sort stack cleanup; do
+  uv run python collect_spec_demos.py --src ${t}_test.h5 --out spec_pieces/${t}_test_spec_0.h5 --seed0 100000000
+done &
+wait
+uv run python collect_spec_demos.py --merge stack_train_spec.h5 spec_pieces/stack_train_spec_{0,1,2}.h5
+uv run python collect_spec_demos.py --merge sort_train_spec.h5 spec_pieces/sort_train_spec_{0,1,2,3}.h5
+for t in sort stack cleanup; do uv run python collect_spec_demos.py --merge ${t}_test_spec.h5 spec_pieces/${t}_test_spec_0.h5; done
+```
+
+Run with at most 4 processes at a time: more than that drove this laptop's CPU to 98 °C within seconds (see
+`docs/training_and_eval.md`, "Thermal limits").
+
 ## Verification (2026-11-21)
 
 - Same command run twice: every saved array identical (actions, positions, gripper, programs, `ok` flags).
@@ -123,6 +168,14 @@ Same idea, with one difference in how tasks are chosen:
 
 1. **Share the files** (team drive, not git; `.h5` is gitignored). This is the simplest way to guarantee everyone
    trains on the same data.
-2. **Optional: task-based seeds.** Make the seed depend on the task, e.g. `seed = task_index × 1000 + attempt`. Then
-   one process and 22 processes produce identical data, and the README command always matches. Changing this means
-   regenerating once, since existing data uses the current scheme.
+2. **Task-based seeds for new collections: `--seed-scheme task_block`** (added 2026-11-22, `datasets/seeding.py`).
+   Each task owns a block of 1000 seeds: `seed = seed0 + task_index × 1000 + attempt`, with `task_index` the task's
+   position in the split file (`train` then `test`) for `collect_ntp.py`, or the demo job's position in the job list
+   for `collect_memory.py`. One process, 22 processes, a different order or a single `--task-id` then give identical
+   episodes, and no `--seed0 k×1,000,000` offsets are needed.
+   - The default stays `--seed-scheme counter`, the original running counter, so **every command above still
+     reproduces the current files exactly** (re-checked on 3 `stack_test.h5` episodes: bit-identical).
+   - Each new file records its scheme in the `seed_scheme` and `seed0` file attrs. Files without the attr were made
+     with `counter`.
+   - `tests/test_seeding.py` checks that `counter` matches the original loop and that `task_block` is split-independent.
+   - The spec demos (`collect_spec_demos.py`) already use per-episode seeds (section above).

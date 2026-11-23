@@ -33,7 +33,10 @@ class RobotAPI(Protocol):
         """Execute one primitive. A `CallResult` reports the per-step states / image frames
         observed while it ran (used to drive the memory) and its success flag; an ndarray is
         accepted as `CallResult(frames=...)` for compatibility, and None means "no frames"
-        (the executor then reads `memory_frame()` after the call)."""
+        (the executor then reads `memory_frame()` after the call).
+
+    Optional: `arg_mask(head, choices) -> bool array | None`, the choices of a categorical argument head that
+    are valid right now (e.g. objects present in the scene). Masked-out choices are never selected."""
 
 
 @dataclass
@@ -120,6 +123,13 @@ class NTPExecutor:
         return {k: (v[0] if torch.is_tensor(v) else {n: t[0] for n, t in v.items()})
                 for k, v in out.items()}
 
+    def _masked(self, head: str, logits: torch.Tensor) -> torch.Tensor:
+        fn = getattr(self.robot, "arg_mask", None)
+        mask = fn(head, self.programs.arg_heads()[head].choices) if fn else None
+        if mask is None or not np.any(mask):
+            return logits
+        return logits.masked_fill(~torch.as_tensor(np.asarray(mask, bool), device=logits.device), -1e9)
+
     def _run(self, pid: int, window: tuple[int, int], depth: int):
         if depth > self.max_depth:
             raise _Abort(f"max depth {self.max_depth} exceeded")
@@ -132,7 +142,7 @@ class NTPExecutor:
             self.result.trace.append(step)
 
             if self.programs.is_primitive(nxt):
-                heads = {n: (l.argmax() if self.programs.arg_heads()[n].kind == "cat" else l.cpu())
+                heads = {n: (self._masked(n, l).argmax() if self.programs.arg_heads()[n].kind == "cat" else l.cpu())
                          for n, l in out["arg_logits"].items()}
                 args = self.programs.decode_args(nxt, heads)
                 step.args = args

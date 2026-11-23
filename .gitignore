@@ -8,3 +8,4 @@ pip_cache/
 tmp/
 tools/deltatok/
 marc-dev-docs/
+datasets/spec_pieces/
