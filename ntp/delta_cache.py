@@ -63,6 +63,12 @@ class DeltaTokenCache:
             return tok
         return fn
 
+    def pairs_for(self, attrs: dict):
+        """(pairs, tokens) for one episode given its attribute mapping (task_id, seed)."""
+        ei = self._resolve((str(attrs.get("task_id", "")), int(attrs.get("seed", -1))))
+        g = self.f[self.keys[ei]]
+        return g[f"pairs_l{self.lag}"][()], g[f"tokens_l{self.lag}"][()]
+
     def resolve_all(self, eps) -> None:
         """Fail early if any episode is missing from the cache."""
         for ep in eps:
