@@ -19,7 +19,8 @@ import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader, WeightedRandomSampler
 
-from .data import NTPDataset, build_samples, collate, find_reactive_ambiguities, load_h5_episodes
+from .data import (MERGE_KINDS, NTPDataset, build_samples, collate, find_reactive_ambiguities,
+                   load_h5_files, pair_spec_episodes)
 from .model import END, NTP, START, FeatureEncoder, NTPConfig, ObjectStateEncoder
 from .programs import ProgramSet, programs_from_episodes
 
@@ -197,10 +198,17 @@ def load_checkpoint(path: str, obs_encoder=None, context_encoder=None, map_locat
 # CLI
 # ------------------------------------------------------------------------------------------------
 
+def _file_kind(path: str) -> str:
+    import h5py
+    with h5py.File(path, "r") as f:
+        g = f[sorted(f.keys())[0]]
+        return str(f.attrs.get("task_kind") or g.attrs.get("task_kind") or g.attrs.get("task", ""))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--data", required=True, help="HDF5 file from datasets/collect*.py")
-    ap.add_argument("--val-data", help="optional held-out HDF5 file")
+    ap.add_argument("--data", required=True, nargs="+", help="HDF5 file(s) from datasets/collect*.py")
+    ap.add_argument("--val-data", nargs="+", help="optional held-out HDF5 file(s)")
     ap.add_argument("--out", default="checkpoints/ntp.pt")
     ap.add_argument("--spec-stride", type=int, default=10, help="demo subsampling stride")
     ap.add_argument("--pair", choices=["self", "task"], default="self")
@@ -210,13 +218,21 @@ def main(argv=None):
     ap.add_argument("--no-curriculum", action="store_true")
     ap.add_argument("--hidden", type=int, default=128)
     ap.add_argument("--device", default=TrainConfig.device)
+    ap.add_argument("--seed", type=int, default=0, help="torch seed (init, batch order)")
+    ap.add_argument("--merge-moves", choices=["auto", "on", "off"], default="auto",
+                    help="fold consecutive same-object moves (ntp.data.merge_moves); auto = on for the NTP tasks")
     args = ap.parse_args(argv)
 
-    episodes, obj_names = load_h5_episodes(args.data)
+    merge = {"auto": None, "on": True, "off": False}[args.merge_moves]
+    episodes, obj_names = load_h5_files(args.data, merge=merge)
+    merged = merge if merge is not None else _file_kind(args.data[0]) in MERGE_KINDS
     programs = programs_from_episodes(episodes, obj_names)
     print(f"{len(episodes)} episodes, objects={obj_names}")
     print(f"programs={[p.name for p in programs.programs]}, modes={list(programs['move_to'].args[1].choices)}")
     samples = build_samples(episodes, programs, args.spec_stride, args.pair)
+    if args.pair == "task":
+        own = sum(i == j for i, j in enumerate(pair_spec_episodes(episodes, "task")))
+        print(f"pair=task: {own} of {len(episodes)} episodes have no other same-task demo (use their own)")
     amb = find_reactive_ambiguities(episodes, samples)
     if amb:
         a, b = amb[0]
@@ -227,7 +243,7 @@ def main(argv=None):
     train_ds = NTPDataset(episodes, samples, programs, args.spec_stride)
     val_ds = None
     if args.val_data:
-        v_eps, v_names = load_h5_episodes(args.val_data)
+        v_eps, v_names = load_h5_files(args.val_data, merge=merged)
         assert v_names == obj_names, "train/val object sets differ"
         v_prog = programs_from_episodes(v_eps, v_names)
         extra = ({p.name for p in v_prog.programs} - {p.name for p in programs.programs}) | (
@@ -241,9 +257,10 @@ def main(argv=None):
     enc = ObjectStateEncoder(n_objects=len(obj_names), obj_dim=3, robot_dim=4, hidden=args.hidden)
     model = NTP(NTPConfig(len(programs), programs.arg_heads(), hidden=args.hidden), enc)
     cfg = TrainConfig(epochs=args.epochs, batch_size=args.batch_size, lr=args.lr,
-                      curriculum=not args.no_curriculum, device=args.device)
+                      curriculum=not args.no_curriculum, device=args.device, seed=args.seed)
     hist = train(model, programs, train_ds, cfg, val_ds)
-    save_checkpoint(args.out, model.cpu(), programs, {"spec_stride": args.spec_stride, "history": hist})
+    save_checkpoint(args.out, model.cpu(), programs, {"spec_stride": args.spec_stride, "merge_moves": merged, "pair": args.pair,
+                                                     "seed": args.seed, "history": hist})
     print(f"saved {args.out}")
     print(json.dumps(hist[-1], indent=1))
 

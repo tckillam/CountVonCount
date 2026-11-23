@@ -37,6 +37,7 @@ import h5py
 import numpy as np
 
 from collect import TracedPrimitives
+from seeding import SCHEMES, SeedSchedule
 from collect_ntp import FORMAT, LIFT_DZ, save_raw_trace
 from env import Primitives
 from memory_env import MemoryTaskEnv, slot_names
@@ -249,6 +250,9 @@ def main():
     ap.add_argument("--render", action="store_true", help="open the MuJoCo viewer")
     ap.add_argument("--seed0", type=int, default=0)
     ap.add_argument("--max-tries", type=int, default=5, help="attempts per demo before giving up")
+    ap.add_argument("--seed-scheme", choices=SCHEMES, default="counter",
+                    help="counter: one running seed counter (how the current datasets were made); task_block: "
+                         "seeds per demo job, the same however the job list is split (datasets/seeding.py)")
     args = ap.parse_args()
 
     use_images = (not args.no_images) and (args.out is not None)
@@ -272,17 +276,20 @@ def main():
         f.attrs.update(format=FORMAT, task_kind=kind0, root_program=kind0,
                        programs=json.dumps(PROGRAMS), modes=json.dumps(MODES), n_slots=args.n_slots,
                        camera=p.camera, img_size=args.img_size if use_images else 0,
-                       task_file="")
+                       task_file="", seed_scheme=args.seed_scheme, seed0=args.seed0)
 
-    kept, tried, seed = 0, 0, args.seed0
+    kept, tried = 0, 0
+    seeds = SeedSchedule(args.seed_scheme, args.seed0)
     try:
-        for job in jobs:
+        for j, job in enumerate(jobs):
             if job.task != env.task.task:          # object slots / observables differ per task kind
                 env.close()
                 env = make_env(job, render=args.render, use_images=use_images, img_size=args.img_size)
                 p = MemoryPrimitives(env, obj_keys=slot_names(job.task), save_images=use_images)
                 p.render = args.render
-            for _ in range(args.max_tries):
+            seeds.start_task(j, max_attempts=args.max_tries)
+            while seeds.has_next():
+                seed = seeds.next()
                 ok, counts, terms = run_episode(env, p, job, seed)
                 tried += 1
                 err = count_error(job, counts["count"])
@@ -298,7 +305,6 @@ def main():
                         count=counts["count"],
                         task_id=f"{job.task}_{job.color or 'button'}_{job.n}",
                         terms=json.dumps(terms))
-                seed += 1
                 if ok:
                     kept += 1
                     break

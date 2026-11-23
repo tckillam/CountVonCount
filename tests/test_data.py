@@ -90,3 +90,46 @@ def test_reactive_ambiguity_detector_sees_argument_changes(toy):
     ep2 = type(ep)(frames, ep.events, ep.task_id)
     assert samples[0].args != samples[1].args
     assert find_reactive_ambiguities([ep2], samples)
+
+
+def test_merge_moves_folds_same_object_runs_within_a_parent():
+    from ntp.data import Event, merge_moves
+    evs = [Event("pick_and_place", {}, -1, 0, 100),
+           Event("pick", {"obj": "a"}, 0, 0, 50),
+           Event("move_to", {"obj": "a", "mode": "safe"}, 1, 0, 20),
+           Event("move_to", {"obj": "a", "mode": "above"}, 1, 20, 30),
+           Event("move_to", {"obj": "a", "mode": "at"}, 1, 30, 40),
+           Event("grip", {}, 1, 40, 45),
+           Event("move_to", {"obj": "a", "mode": "safe"}, 1, 45, 50),
+           Event("place", {"dest": "b"}, 0, 50, 100),
+           Event("move_to", {"obj": "b", "mode": "safe"}, 7, 50, 70),   # other parent: not merged with 6
+           Event("move_to", {"obj": "c", "mode": "above"}, 7, 70, 75),  # other object: not merged with 8
+           Event("move_to", {"obj": "c", "mode": "stack"}, 7, 75, 80),
+           Event("release", {}, 7, 80, 85),
+           Event("move_to", {"obj": "b", "mode": "safe"}, 7, 85, 100)]
+    out = merge_moves(evs)
+    assert [(e.name, e.args.get("obj"), e.args.get("mode")) for e in out] == [
+        ("pick_and_place", None, None), ("pick", "a", None), ("move_to", "a", "at"), ("grip", None, None),
+        ("move_to", "a", "safe"), ("place", None, None), ("move_to", "b", "safe"), ("move_to", "c", "stack"),
+        ("release", None, None), ("move_to", "b", "safe")]
+    assert [e.parent for e in out] == [-1, 0, 1, 1, 1, 0, 5, 5, 5, 5]
+    assert (out[2].start, out[2].end) == (0, 40) and (out[7].start, out[7].end) == (70, 80)
+    assert evs[2].args["mode"] == "safe"                    # input not modified
+
+
+def test_pair_task_picks_another_demo_of_the_same_task(toy):
+    # Rollout pairing: eval episodes (one per task) + a pool of spec demos -> each gets its task's spec demo
+    from ntp.data import Episode, pair_spec_episodes
+    _, episodes, _, _ = toy
+    by_task = {}
+    for ep in episodes:
+        by_task.setdefault(ep.task_id, []).append(ep)
+    evals = [v[0] for v in by_task.values() if len(v) > 1]
+    specs = [v[1] for v in by_task.values() if len(v) > 1]
+    pool = evals + specs
+    spec_of = pair_spec_episodes(pool, "task")[:len(evals)]
+    for i, j in enumerate(spec_of):
+        assert j != i and pool[j].task_id == evals[i].task_id
+        assert pool[j].signature() == evals[i].signature()
+    lone = Episode(evals[0].frames, evals[0].events, task_id="only_one")
+    assert pair_spec_episodes([lone] + specs, "task")[0] == 0     # no partner: falls back to itself

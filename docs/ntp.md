@@ -246,6 +246,7 @@ class RobotAPI(Protocol):
     def observe(self) -> np.ndarray: ...              # current frame, same layout as training
     def call(self, api: str, args: dict) -> np.ndarray | None: ...
     # optional: def memory_frame(self) -> np.ndarray   # if memory needs different frames (e.g. DINOv3)
+    # optional: def arg_mask(self, head, choices) -> bool array | None   # valid choices of a categorical arg
 ```
 
 `call("move_to", {"obj": "cube_3", "mode": "above"})`, `call("grip", {})` and `call("release", {})` map
@@ -266,6 +267,14 @@ uv run python -m ntp.rollout --ckpt checkpoints/button.pt --data datasets/button
 uv run python -m ntp.rollout --ckpt checkpoints/stack.pt  --data datasets/stack_test.h5 --replay   # adapter check
 ```
 
+With a checkpoint trained on merged moves (`extra["merge_moves"]`, section 9), `SimRobot(merged=True)` runs
+each merged call as the expert's moves it replaced: `at` → safe, above, at; `stack` → safe, stack;
+`over` → safe, over. `SimRobot.arg_mask` only lets `move_to` target objects that are in the scene (absent and
+padded slots are masked out of the `obj` head before argmax).
+
+The task spec is the episode's own demo (`--pair self`) or another demo of the same task instance from
+`--spec-data` (`--pair task`); the default is the pairing the checkpoint was trained with.
+
 `--replay` sends the demo's own API calls instead of the model's. It should succeed on every episode; if
 not, the adapter has drifted from the expert (`tests/test_rollout.py` checks this).
 
@@ -280,7 +289,11 @@ not, the adapter has drifted from the expert (`tests/test_rollout.py` checks thi
 | Input normalisation | n/a | Per-dimension mean/std fitted on training frames | Positions are about 0.1 m; without it the arg heads learned much more slowly on the toy data. |
 | Arg heads | One API (`move_to`) with an object-index argument | Generic named heads, categorical or continuous, shared across APIs by name | `collect.py` logs `move_to(obj, mode)`, and counting tasks use raw xyz targets. |
 | Visual encoder | 7-layer VGG on 64×64 RGB (E2E) | `FeatureEncoder` over precomputed features | The proposal uses frozen DINOv3 ViT-B. |
-| Simulator | Bullet, PR2 gripper | None here; MuJoCo/robosuite Sawyer later | Team decision. |
+| Simulator | Bullet, PR2 gripper | MuJoCo 3.2.7 / robosuite 1.5.1, Sawyer | Team decision. |
+| API granularity | pick = `move_to(obj)`, `grip`; place = `move_to(dest)`, `release`: the API does the approach | The expert logs safe → above → at; the loader merges each same-object run into one call (`merge_moves`), the rollout expands it back | Matches the paper's decisions per object and removes near-duplicate states (section 9). |
+| `move_to` object argument | Index over the scene's objects | Categorical over 16 fixed slots, absent slots masked at inference (`arg_mask`) | Fixed-size heads across tasks; the mask stops calls to objects that aren't there. |
+| Task-spec pairing | Not defined precisely. Training: each demo supervised with its own expert trace. Test: one demo of a new task, "without restriction on initial configurations". | Both: `--pair self` (own demo) and `--pair task` (same objects and goals, new layout; spec demos from `datasets/collect_spec_demos.py`) | Neither is a guaranteed replica; `self` matches the training description, `task` is the stricter unseen-layout test. See `docs/training_and_eval.md`, "Task-spec pairing". |
+| Data volume | Stacking: 1000 tasks × 100 demos | 1000 × 1 (sorting 500, cleanup 960) | Collection time. |
 
 ---
 
@@ -344,6 +357,14 @@ There are two fixes:
   they changed nothing, so the target from that state is the next real call. This took stacking from 753
   ambiguous steps to 0 and sorting from 10 to 0. The detector also compares API arguments now; it
   previously missed this because both targets are `move_to`, only the mode differs.
+- **Near-duplicate states (merged in the loader).** Even when not a no-op, "after `move_to(obj, safe)`" and
+  "after `move_to(obj, above)`" differ by a few mm for small objects (within tolerance), while the next call
+  differs (above vs at). Sorting rollouts looped on `move_to(block, above)`. The paper's API has no such
+  split: `move_to(obj)` does the whole approach. `load_h5_episodes` therefore folds consecutive `move_to`
+  calls on the same object (same parent) into one call with the last mode (`merge_moves`, on by default for
+  stacking / sorting / cleanup, `--merge-moves on|off|auto` in `ntp.train`). The `above` mode disappears from
+  these tasks, pick / place / drop have 3 calls each, and the ambiguity scan reports 0 on all three. The
+  counting tasks are never merged: `move_to(button, press)`, `move_to(button, above)` *is* the counted press.
 - **This is the project's thesis in miniature.** Counting tasks (press the button *n* times) are made of
   exactly these state-preserving repetitions. Reactive NTP *cannot* solve them; memory is what breaks the
   tie. The detector is a cheap way to show which steps of a counting dataset need memory.

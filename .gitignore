@@ -8,3 +8,4 @@ MUJOCO_LOG.TXT
 datasets/*.h5
 results/
 marc-dev-docs/
+datasets/spec_pieces/

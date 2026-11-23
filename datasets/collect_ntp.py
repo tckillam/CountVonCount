@@ -46,6 +46,7 @@ import numpy as np
 import h5py
 
 from collect import TracedPrimitives, _jsonable
+from seeding import SCHEMES, SeedSchedule
 from env import Primitives
 from ntp_samples import PROGRAMS, PROG_ID, MODES
 from ntp_env import NTPEnv, IMG_SIZE
@@ -263,6 +264,9 @@ def main():
     ap.add_argument("--out", help="HDF5 output path (required unless --render)")
     ap.add_argument("--render", action="store_true", help="open the MuJoCo viewer (--out optional)")
     ap.add_argument("--seed0", type=int, default=0)
+    ap.add_argument("--seed-scheme", choices=SCHEMES, default="counter",
+                    help="counter: one running seed counter (how the current datasets were made); task_block: "
+                         "seeds per task, the same however the run is split (datasets/seeding.py)")
     args = ap.parse_args()
     if not args.out and not args.render:
         ap.error("--out is required unless --render is given")
@@ -287,7 +291,9 @@ def main():
                       above_tol=None if kind == "stacking" else ABOVE_TOL)
     p.render = args.render
 
-    kept, tried, seed = 0, 0, args.seed0
+    kept, tried = 0, 0
+    seeds = SeedSchedule(args.seed_scheme, args.seed0, limit=args.seed0 + 50 * len(ids) * demos_per_task)
+    task_index = {t: i for i, t in enumerate(split["train"] + split["test"])}   # fixed, shared split file
     fail_by_len = {}
     fail_at = {}          # (n_goals, index of first failed goal) -> count; "final" = all done, last check failed
     state = {}
@@ -303,10 +309,15 @@ def main():
             f.attrs.update(format=FORMAT, task_kind=kind, root_program=ROOT_PROGRAM[kind],
                            programs=json.dumps(PROGRAMS), modes=json.dumps(MODES), n_slots=args.n_slots,
                            camera=p.camera, img_size=args.img_size if use_images else 0,
-                           task_file=os.path.basename(args.tasks) if args.tasks else "")
+                           task_file=os.path.basename(args.tasks) if args.tasks else "",
+                           seed_scheme=args.seed_scheme, seed0=args.seed0)
         for tid in ids:
             got = 0
-            while got < demos_per_task and seed < args.seed0 + 50 * len(ids) * demos_per_task:
+            if args.seed_scheme == "task_block" and tid not in task_index:
+                raise SystemExit(f"{tid} is not in {split_file}: task_block seeds need its position there")
+            seeds.start_task(task_index.get(tid, 0))
+            while got < demos_per_task and seeds.has_next():
+                seed = seeds.next()
                 np.random.seed(seed)
                 env.set_task(tid)        # samples present objects, goal order and constraints
                 p.reset()
@@ -337,7 +348,6 @@ def main():
                     if args.verbose:
                         print(f"  FAIL {tid}: {len(goals)} goals, first bad goal idx={gi}, "
                               f"move timeouts={p.timeouts}")
-                seed += 1
             if got and kept % 20 == 0:
                 print(f"  {kept} demos kept / {tried} attempts")
     print(f"kept {kept} / {tried} attempts ({kept / max(tried, 1):.0%} expert success)")
