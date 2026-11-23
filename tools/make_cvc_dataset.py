@@ -51,6 +51,9 @@ def convert(traces: list[str], out_path: str, cache: DeltaTokenCache, lag: int,
         n_eps = n_tokens = 0
         for path in traces:
             with h5py.File(path, "r") as src:
+                eps_loaded = {k: e for k, e in zip(sorted(src.keys()),
+                                                   load_h5_episodes(path, want_images=False,
+                                                                    merge=True)[0])}
                 for key in sorted(src.keys()):
                     g_src = src[key]
                     g = dst.create_group(f"ep_{n_eps:05d}")
@@ -59,17 +62,26 @@ def convert(traces: list[str], out_path: str, cache: DeltaTokenCache, lag: int,
                     g.attrs["source_file"] = os.path.basename(path)
 
                     if merge_moves_flag:
-                        # merged call tree: load the episode with merge=True and write the merged
-                        # events (name/args/parent/start/end/ok/depth), with the per-step prog_id
-                        # rows remapped to the merged event indices (they index the event list).
-                        eps_loaded, _ = load_h5_episodes(path, want_images=False, merge=True)
-                        ep = next(e for e in eps_loaded
-                                  if (e.task_id, e.seed) == (str(g_src.attrs.get("task_id", "")),
-                                                             int(g_src.attrs.get("seed", -1))))
+                        # merged call tree: write the merged events (name/args/parent/start/end/ok/
+                        # depth), with the per-step prog_id rows remapped to the merged indices
+                        # (they index the event list). ep_loaded comes from the per-file load above.
+                        ep = eps_loaded[key]
                         ne = len(ep.events)
                         depth = [0] * ne
                         for i, e in enumerate(ep.events):   # parents are always earlier-kept
                             depth[i] = 0 if e.parent < 0 else depth[e.parent] + 1
+                        # old-index -> new-index map via spans: the innermost merged event covering it
+                        old_spans = [(int(s), int(e2)) for s, e2 in
+                                     zip(g_src["events/start"][:], g_src["events/end"][:])]
+                        old_to_new = {}
+                        for oi, (os_, oe_) in enumerate(old_spans):
+                            best, best_start = None, -1
+                            for ni, me in enumerate(ep.events):
+                                if me.start <= os_ and oe_ <= me.end and me.start >= best_start:
+                                    best, best_start = ni, me.start
+                            old_to_new[oi] = best if best is not None else -1
+                        prog_new = np.array([old_to_new.get(int(v), -1)
+                                             for v in g_src["prog_id"][:]], np.int64)
                         # old-index -> new-index map via spans: the innermost merged event covering it
                         old_spans = [(int(s), int(e2)) for s, e2 in
                                      zip(g_src["events/start"][:], g_src["events/end"][:])]
