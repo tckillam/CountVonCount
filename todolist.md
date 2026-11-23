@@ -88,6 +88,12 @@ replay from seeds (Option 2) stays as a fallback, not the plan.
   - [ ] Report side-by-side success rates and failure modes; document exact versions/config.
   - [ ] Counting later: `raw_trace_v1` gives per-step `count` (ground-truth counter), `eef_quat`, `gripper_qpos`, a wrist camera, and per-call `ok` = "counter +1" — use `count` to validate that the memory actually tracks the counter.
   - [ ] Only after this is complete, start the counting tasks (button/bowl/pepper).
+  - [x] Counting milestone (2026-11-23): recollected the 3 counting tasks with frames (Theo's seed
+        recipe; button reproduces his episodes byte-for-byte), lag probe chose 25/15/25, trained
+        NTP + CVC x 2 replicas per task, evaluated on the val sets with ntp/rollout.py --memory
+        evomem. RESULT: NTP 0% on every task/n/replica (reactive press/shake loop, count error +23
+        on button); CVC 50-60% button/bowl, 30% pepper, with n=3 at 60-100% vs NTP's 0% — the
+        memory decisively breaks the reactive ambiguity. Details: docs/counting_milestone.md.
   - [ ] Protocol: add `--seed` to `ntp.train` (TrainConfig.seed exists but is not CLI-exposed) + a replica
         sweep script (N training runs per model, eval each on the full test set, report mean +/- std).
         Motivation: identical configs produced 70% vs 0% rollout success (cuDNN nondeterminism);
