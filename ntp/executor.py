@@ -140,11 +140,20 @@ class NTPExecutor:
                 if len(self.result.api_calls) >= self.max_api:
                     raise _Abort(f"max API calls {self.max_api} exceeded")
                 res = self.robot.call(api, args)
-                self.result.api_calls.append((api, args))
                 if isinstance(res, CallResult):
                     frames, cstates, ok = res.frames, res.states, res.ok
                 else:
                     frames, cstates, ok = res, None, True           # legacy: frames only
+                n_steps = 0 if cstates is None else len(cstates)
+                if cstates is None and frames is not None:
+                    n_steps = len(frames)
+                if n_steps == 0:
+                    # Zero-step call: its target was already satisfied, nothing moved. Mirror
+                    # ntp.data.drop_noop_calls — it must not enter the memory stream (a memory
+                    # step without a physical sim step desyncs the delta lag, and the history
+                    # entry is one training never showed). Still counted against the budget.
+                    continue
+                self.result.api_calls.append((api, args))
                 if frames is None:
                     frames = self._memory_frame()[None]
                 frames = np.asarray(frames, np.float32)
