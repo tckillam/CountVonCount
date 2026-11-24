@@ -1,8 +1,9 @@
-# Neural Task Programming: technical notes
+# NTP and CVC architecture: technical notes
 
 This document explains the from-scratch NTP implementation in `ntp/`: what the paper does, how every
 module maps to code, how training data is derived from expert traces, how inference runs, where we
-deviate from the paper, and where EvoMem memory will plug in later.
+deviate from the paper, and how the same network is extended with a state-evolution memory to become
+CountVonCount ([Section 8](#8-extending-ntp-to-be-cvc-adding-memory)).
 
 - Paper: Xu, Nair, Zhu, Gao, Garg, Fei-Fei, Savarese. *Neural Task Programming: Learning to
   Generalize Across Hierarchical Tasks*, ICRA 2018. [arXiv:1710.01813](https://arxiv.org/abs/1710.01813)
@@ -10,9 +11,11 @@ deviate from the paper, and where EvoMem memory will plug in later.
   (the original code was never released; only this diagram was).
 - Our proposal: `pdfs/CSC2626_Project_Proposal_Extending_NTP_with_EvoMemVLA_for_Counting_Tasks.pdf`
 
-**Scope of this PR.** Only the core NTP algorithm. There is no simulator: the MuJoCo environment comes
-later and only has to implement the small `RobotAPI` interface ([Section 6](#6-inference-algorithm-1)).
-EvoMem memory is not implemented, but the hook for it is ([Section 8](#8-extension-point-evomem-memory)).
+**Scope.** The core NTP algorithm and its extension to CountVonCount (CVC): the same NTP network
+with a state-evolution memory added ([Section 8](#8-extending-ntp-to-be-cvc-adding-memory)). The
+MuJoCo environment implements the small `RobotAPI` interface ([Section 6](#6-inference-algorithm-1)).
+Results, configs and the NTP-vs-CVC comparison are in `docs/training_and_eval.md` and
+`docs/datasets.md`.
 
 ---
 
@@ -77,7 +80,10 @@ runs the chosen program before testing `r`).
 | `ntp/data.py` | Loading `datasets/collect.py` HDF5 traces, turning traces into supervised samples, the reactive-ambiguity checker, the torch `Dataset` and `collate`. |
 | `ntp/train.py` | Losses, adaptive curriculum, training loop, teacher-forced evaluation, checkpoints, CLI. |
 | `ntp/executor.py` | Algorithm 1: the recursive call-stack interpreter, plus the `RobotAPI` protocol the simulator must implement. |
-| `ntp/memory.py` | `Memory` protocol (EvoMem hook), `NullMemory` (plain NTP), `ApiCallCounter` (example). |
+| `ntp/memory.py` | `Memory` protocol, `NullMemory` (plain NTP), `ApiCallCounter` (example). |
+| `ntp/evomem.py` | **CVC**: `StateEvolutionMemory` (33-slot buffer) and `SlotProjection` (context encoder). |
+| `ntp/delta_cache.py` | **CVC**: delta-token lookup keyed by `(task_id, seed)` for training replays. |
+| `ntp/rollout.py` | Closed-loop evaluation: `SimRobot` adapter (all six tasks), budgets, `--replay` adapter check, memory rollouts. |
 | `tests/` | Unit tests, an HDF5 round-trip in the teammates' format, and an end-to-end learning test on a kinematic toy block world (`tests/toy_world.py`; test fixture only, **not** a simulator). |
 
 ---
@@ -105,7 +111,7 @@ Task Spec Selection:
     z = ReLU(Conv1d_k=3(u))  →  ReLU(FC128)  →  FC4           → per-frame {Start, End, Inside, Outside}
 
 Core Network:
-    g = ReLU(FC128([enc(s) ; c ; ctx]))     ctx = memory projection (empty in plain NTP)
+    g = ReLU(FC128([enc(s) ; c ; ctx]))     ctx = memory projection (CVC; empty in plain NTP)
     g = ReLU(FC128([g ; p]))
     key   = FC_key_dim(g)  → next-program logits = key · M_keyᵀ   (content-based addressing)
     EOP   = FC1(g)
@@ -213,6 +219,12 @@ Defaults: Adam, lr 1e-3, batch 64. The paper doesn't report its optimiser settin
 decoded exactly), `acc/arg_<name>`, and the individual losses. Task success requires rollouts in the
 simulator ([Section 6](#6-inference-algorithm-1)).
 
+**CVC addition.** With `--memory evomem`, every sample's context is filled by replaying its episode
+through `StateEvolutionMemory` (`build_samples(memory_for_episode=...)`): the memory is stepped over
+the episode's states/frames and `update_call`s each program call in the same (end, children-first)
+order the executor uses, and `read()` is snapshotted at each sample's timestep. Delta rows come from
+the episode's embedded tokens (`--delta-cache`; [Section 8](#8-extending-ntp-to-be-cvc-adding-memory)).
+
 ```bash
 uv sync
 uv run python -m ntp.train --data stack_train.h5 --val-data stack_test.h5 \
@@ -244,15 +256,16 @@ records every decision (program, window, output, EOP, args or child window) for 
 ```python
 class RobotAPI(Protocol):
     def observe(self) -> np.ndarray: ...              # current frame, same layout as training
-    def call(self, api: str, args: dict) -> np.ndarray | None: ...
-    # optional: def memory_frame(self) -> np.ndarray   # if memory needs different frames (e.g. DINOv3)
+    def state(self) -> np.ndarray: ...                # raw object positions (N, 3); required by the memory
+    def call(self, api, args) -> CallResult | ndarray | None: ...
+    # optional: def memory_frame(self) -> np.ndarray   # the frame the memory stores (e.g. the camera)
     # optional: def arg_mask(self, head, choices) -> bool array | None   # valid choices of a categorical arg
 ```
 
-`call("move_to", {"obj": "cube_3", "mode": "above"})`, `call("grip", {})` and `call("release", {})` map
-directly onto `TracedPrimitives` in `datasets/collect.py`. That class already has `move_to(obj, mode)`,
-`close_gripper()` and `release()`. `call` may return the frames observed while the API ran (used by
-memory). Otherwise the executor reads a frame after the call.
+`call` returns a `CallResult(frames, states, ok)`: the per-step frames/positions observed while the
+API ran (the executor replays them into the memory) and the call's success flag. A bare frames array
+or `None` (nothing to report) is also accepted. `move_to` calls whose target is already within
+tolerance take zero sim steps and are skipped by the executor (they never enter the memory).
 
 ### Sim rollout evaluation (`ntp/rollout.py`)
 
@@ -274,6 +287,12 @@ padded slots are masked out of the `obj` head before argmax).
 
 The task spec is the episode's own demo (`--pair self`) or another demo of the same task instance from
 `--spec-data` (`--pair task`); the default is the pairing the checkpoint was trained with.
+
+**CVC rollouts** (`--memory evomem --lag L`) rebuild the memory per episode and drive it with live
+deltas: the env renders the agentview camera, and every control step's frame/position is replayed
+into the memory exactly as in training. Delta tokens are computed on the fly (frozen DINOv3 +
+DeltaTok on the rollout frames — closed-loop pairs are never in the token cache), so the memory
+encoder must be reachable (GPU).
 
 `--replay` sends the demo's own API calls instead of the model's. It should succeed on every episode; if
 not, the adapter has drifted from the expert (`tests/test_rollout.py` checks this).
@@ -297,49 +316,64 @@ not, the adapter has drifted from the expert (`tests/test_rollout.py` checks thi
 
 ---
 
-## 8. Extension point: EvoMem memory (implemented on this branch)
+## 8. Extending NTP to be CVC (adding memory)
 
-The proposal adds EvoMem-VLA's state-evolution memory as an extra input to the core network
-(proposal Figs. 1 and 2). Plain NTP uses `NullMemory` and no context encoder, so the
-baseline network is exactly the reactive NTP described above; on this branch the
-CountVonCount memory is implemented (`ntp/evomem.py`).
+Plain NTP's core is reactive: its only inputs are (program, spec window, current state). Three
+task families break that:
 
-There are two parts, deliberately separate:
+1. **Counting** (press the button *n* times): every repetition leaves the world in the same state,
+   so "press again" vs "stop" is unresolvable from the inputs.
+2. **Long-horizon orderings**: which repetition of pick-and-place is running changes what to do
+   next, but early and late cycles look alike.
+3. **Recovery**: after a disturbance the state is off-distribution; the spec window alone cannot
+   say how far along the task the run is.
 
-1. **`StateEvolutionMemory`** (`ntp/evomem.py`, implements the `Memory` protocol of
-   `ntp/memory.py`): a *non-learned* 33-slot buffer, `read() -> (33, 769)` float32 with a
-   valid bit in the last column. Layout (see the module docstring): the cover state, a
-   rolling window `[Δ3, s(t-2L), Δ2, s(t-L), Δ1, s(t)]` (L=15 control steps), a keyframe
-   album of 5 `(Δκ, sκ)` pairs (one per primitive API call, oldest dropped), and a program
-   history of 16 `(prog, arg, ok)` entries. The frozen DINOv3+DeltaTok encoders live behind
-   its `delta_fn` argument; with `delta_fn=None` (until the deltas are cached) delta rows
-   stay invalid while states and history work.
-2. **`SlotProjection`** (`ntp/evomem.py`): the learned per-slot projection, passed to
-   `NTP(...)` as its `context_encoder`. State rows go through `Linear(3N→32)`, delta rows
-   through `Linear(768→32)`, history rows through `Embedding(prog,16) + Embedding(arg,14)
-   + ok one-hot(2) = 32`; each row's 32 values concatenate with its valid bit into 33, and
-   all 33 slots flatten to the 1,089-value context concatenated into the core's first FC.
+CVC closes this by giving the core a memory. Two components, deliberately separate:
 
-The **same memory protocol is driven in both training and inference**, so their memory
-states agree at every decision point (`tests/test_evomem.py::test_replay_equals_manual_drive`):
+### `StateEvolutionMemory` (`ntp/evomem.py`) — non-learned buffer
 
-- `reset(first_state, first_frame)` once per episode, `step(state, frame)` once per control
-  step, `update_call(program, args, ok, is_primitive)` once per program call when it returns.
-- Training (`ntp/data.py::_replay_memory`) steps through every logged timestep, drains the
-  events in `(end, -index)` order — children before their parent — and snapshots `read()` at
-  each sample's timestep (shared per distinct timestep).
-- Inference (`ntp/executor.py`) replays each primitive call's per-step `CallResult.states`
-  and `.frames` through `step()`, then `update_call`s it with the primitive's `ok` flag;
-  returning non-primitives are logged too (a completed subtree counts as ok), as is the root.
-- `RobotAPI.call` returns a `CallResult` (frames, states, ok); `robot.state()` supplies the
-  raw object positions. Both are required for the memory — the adapter must log per-step
-  states/frames exactly like the collectors do.
+`read() -> (33, 769)` float32, one row per slot with a valid bit in the last column:
 
-`--memory evomem` on `python -m ntp.train` wires all of it up, fits `SlotProjection`
-normalisation on the demo states, and stores the context encoder in the checkpoint
-(`load_checkpoint` rebuilds it from `CONTEXT_ENCODERS`). `tools/smoke_test_deltatok.py`
-validates the frozen DINOv3+DeltaTok pipeline itself (frames → φ → gΔ → hΔ → reconstructed
-frame; see its `--help`).
+| Slots | Content |
+| --- | --- |
+| 0 | cover: the state at reset |
+| 1–6 | rolling window: `Δ3, s(t−2L), Δ2, s(t−L), Δ1, s(t)` (L = lag, per dataset) |
+| 7–16 | keyframe album: 5 `(Δκ, sκ)` pairs, one per primitive call, oldest dropped |
+| 17–32 | program history: 16 `(prog id, arg id, ok)` entries |
+
+Delta rows hold 768-d tokens from the frozen DINOv3 ViT-B/16 + DeltaTok gDelta encoders (behind
+`delta_fn`; with `delta_fn=None` delta rows stay invalid while states and history work). The lag L
+is per dataset (probed: button 25, bowl 15, pepper 25; stacking keeps the default 15).
+
+Driving protocol — identical in training and inference, so the memory states agree at every
+decision point (`tests/test_evomem.py::test_replay_equals_manual_drive`):
+
+- `reset(first_state, first_frame)` once per episode,
+- `step(state, frame)` once per control step,
+- `update_call(program, args, ok, is_primitive)` once per program call when it returns
+  (children before their parent; primitives additionally append an album pair).
+
+The executor replays each API call's per-step `CallResult.states`/`.frames` through `step()`;
+zero-step calls are skipped (they never appear in the training data either). Training replays the
+episode's logged timeline through `_replay_memory` the same way, with delta rows served from the
+episode's embedded tokens (`ntp/delta_cache.py`, `--delta-cache`).
+
+### `SlotProjection` (`ntp/evomem.py`) — learned projection
+
+Passed to `NTP(...)` as its `context_encoder`. State rows go through `Linear(3N→32)`, delta rows
+through `Linear(768→32)`, history rows through `Embedding(prog, 16) + Embedding(arg, 14) + ok
+one-hot(2) = 32`; each row's 32 values concatenate with its valid bit into 33, and all 33 slots
+flatten to the **1,089-value context** concatenated into the core's first FC. Normalisation is
+fitted on the training states and stored in the checkpoint.
+
+### What the memory changes at inference
+
+The executor drives the memory while the model acts: every control step inside an API call is
+stepped into the buffer, every completed call is recorded with its `ok` flag. The program history
+accumulates the model's own execution — for counting, the number of press entries in the history
+*is* the number of presses performed, which is the signal a reactive core has no place to keep.
+Delta tokens are computed live from the rollout frames (closed-loop pairs are never in the token
+cache). Results: `docs/training_and_eval.md` (counting: CVC 30–60% vs NTP 0%, n=3 at 60–100% vs 0%).
 
 ---
 
@@ -379,51 +413,3 @@ There are two fixes:
   tie. The detector is a cheap way to show which steps of a counting dataset need memory.
 
 ---
-
-## 10. Results so far (toy fixture only)
-
-On the kinematic toy world (4 cubes, 80 tasks, 8 demos each, spec stride 2, `pair="task"`, 30 epochs, about 90 s on GPU):
-
-- Teacher-forced: program 100%, EOP 100%, scope 100%, args at least 99%.
-- Closed-loop rollouts on new random layouts: 97/100 tasks completed (`tests/test_learning.py` asserts ≥ 80%).
-
-With only 3 demos per task, teacher-forced accuracy was still about 100%, but rollouts dropped to 64–88%.
-The failures were overfitting to the training layouts (root EOP not firing, `move_to` mode repeated).
-More layouts per task fixed it. This is not a substitute for simulator evaluation; it shows that the
-pieces fit together and that the model learns.
-
----
-
-## 11. Running things
-
-```bash
-uv sync                                  # creates .venv from pyproject.toml / uv.lock
-uv run pytest -m "not slow"              # unit tests, <1 s
-uv run pytest -m slow                    # end-to-end learning test (~1.5 min on GPU)
-uv run python -m ntp.train --help
-```
-
-Load a checkpoint and run it:
-
-```python
-from ntp.train import load_checkpoint
-from ntp.executor import NTPExecutor
-from ntp.data import subsample_index
-
-model, programs, extra = load_checkpoint("checkpoints/ntp.pt")
-demo = demo_frames[subsample_index(len(demo_frames), extra["spec_stride"])]
-result = NTPExecutor(model, programs).run(robot_api, demo)
-```
-
----
-
-## 12. Open questions for the team
-
-1. **`collect.py` `pick()` releases unconditionally**; see [Section 9](#9-reactive-ambiguity). Changing it to release only when
-   the gripper is closed would make the block-stacking baseline learnable by plain NTP.
-2. **Spec stride.** 10 is a guess for about 1000-step episodes. Primitive windows don't need to survive
-   subsampling, but `pick`/`place` windows should span several frames.
-3. **Program set for counting tasks.** VLA-REPLICA tasks (press button *n* times, lift bowl *n* times,
-   pour *n* shakes) need their own hierarchy, e.g. `press_n → press → move_to/…`. `ProgramSet` is
-   generic; `block_stacking_programs` is just the first instance.
-4. **Spec pairing.** `pair="task"` needs at least two demos per task; otherwise it falls back to self-pairing.

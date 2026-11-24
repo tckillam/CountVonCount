@@ -11,7 +11,7 @@ Two models train and evaluate on the same raw-trace datasets:
   probed lags).
 
 Dataset formats, generation and validation: `docs/datasets.md`. Model details:
-`docs/ntp.md`. Everything below applies to **both** models unless marked **(NTP only)** or
+`docs/ntp_and_cvc_architecture.md`. Everything below applies to **both** models unless marked **(NTP only)** or
 **(CVC only)**.
 
 ## Architecture
@@ -41,7 +41,7 @@ Dataset formats, generation and validation: `docs/datasets.md`. Model details:
 | Step | Tasks | What | Why |
 |---|---|---|---|
 | Merge moves (`--merge-moves auto`) | stacking, sorting, cleanup — **never counting** | Consecutive `move_to` calls on the same object fold into one call with the last mode: pick = `move_to(obj, at)`, grip, `move_to(obj, safe)`; the rollout expands merged calls back into the expert's phases | The paper's API granularity. Removes near-duplicate states that made the reactive core loop |
-| Drop zero-step calls | all | Primitive calls that took 0 sim steps are removed | Same input, two targets (`docs/ntp.md` §9) |
+| Drop zero-step calls | all | Primitive calls that took 0 sim steps are removed | Same input, two targets (`docs/ntp_and_cvc_architecture.md` §9) |
 
 After both steps the reactive-ambiguity scan reports 0 ambiguous steps on stacking, sorting and
 cleanup. **Counting is never merged**: `move_to(button, press)` → `move_to(button, above)` is the

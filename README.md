@@ -6,7 +6,7 @@
 
 From-scratch PyTorch implementation of NTP (Xu et al., ICRA 2018), trained on the expert traces
 written by `datasets/collect.py`. Design, data format, training, inference and the EvoMem extension
-point are documented in [`docs/ntp.md`](docs/ntp.md).
+point are documented in [`docs/ntp_and_cvc_architecture.md`](docs/ntp_and_cvc_architecture.md).
 
 ```bash
 uv sync

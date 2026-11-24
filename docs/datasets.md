@@ -1,4 +1,4 @@
-# Datasets: formats, generation, verification, and results pointers
+# Datasets: formats, generation and verification
 
 All models (NTP baseline and CVC) train and evaluate on the same raw-trace datasets. Raw traces
 are the single source of truth: one HDF5 group per episode, one row per recorded timestep (`T+1`
@@ -26,7 +26,7 @@ ep_XXXXX/                              # one group per episode
 
 | Step | Tasks | What | Why |
 |---|---|---|---|
-| Drop zero-step calls (`drop_noop_calls`) | all | Primitive calls that took 0 sim steps are removed, parents re-indexed | Same input, two targets (`docs/ntp.md` §9). Cost 80 points of closed-loop stacking success before the fix. Raw files keep them for provenance |
+| Drop zero-step calls (`drop_noop_calls`) | all | Primitive calls that took 0 sim steps are removed, parents re-indexed | Same input, two targets (`docs/ntp_and_cvc_architecture.md` §9). Cost 80 points of closed-loop stacking success before the fix. Raw files keep them for provenance |
 | Merge moves (`merge_moves`, default on for the NTP task kinds — **never counting**) | stacking, sorting, cleanup | Consecutive same-object `move_to` calls fold into one call with the last mode: pick = `move_to(obj, at)`, grip, `move_to(obj, safe)` | The paper's API granularity. Removes near-duplicate states that made the reactive core loop; the rollout expands merged calls back into the expert's phases. Counting keeps its repetition ambiguity — that is what memory is for |
 
 After both steps the reactive-ambiguity scan reports 0 ambiguous steps on stacking, sorting and
@@ -119,15 +119,3 @@ default stays `counter` so every command above still reproduces the current file
 |---|---|
 | HF `CSC2626/ntp` | `stack/sort/cleanup_{train,test}.h5`, `button/bowl/pepper_{train,val}.h5`, plus `*_spec.h5` pair=task demo files (~259 MB + specs) |
 | HF `CSC2626/cvc` | `stack_{train,test}.h5` (lag 15), `button/bowl/pepper_{train,val}.h5` (lags 25/15/25, probed), ~360 MB total |
-
-## Results pointers
-
-Closed-loop results and the NTP-vs-CVC comparison: `docs/training_and_eval.md` (stacking, sorting,
-cleanup, counting; pair self/task; per-n tables for counting).
-
-## Artifacts
-
-- Eval JSONs: `/mnt/data/ramy/cvc/eval_{task}_{model}_r{replica}.json` (also tracked in
-  `results/`); checkpoints in `/mnt/data/ramy/cvc/checkpoints/`.
-- Probes and comparison tools: `tools/count_probe.py`, `tools/compare_datasets.py`,
-  `tools/compare_counting.py`.

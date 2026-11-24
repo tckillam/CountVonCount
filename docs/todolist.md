@@ -5,7 +5,7 @@ caches stay local-only; HF token in `hf_cache/token` — refresh ~monthly; `unse
 
 **Docs:** dataset formats in `docs/datasets.md`; milestone results in `docs/datasets.md` (counting section);
 dataset cross-validation in `docs/datasets.md` (cross-validation section); Theo's baseline methods and results in
-`docs/training_and_eval.md`; model details in `docs/ntp.md`.
+`docs/training_and_eval.md`; model details in `docs/ntp_and_cvc_architecture.md`.
 
 ## Completed
 
