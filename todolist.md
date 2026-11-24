@@ -47,9 +47,24 @@ dataset cross-validation in `docs/dataset_cross_validation.md`; Theo's baseline 
 - [ ] **`pair=task` evaluation**: retrain + re-eval CVC on Theo's spec demos (one flag; the spec
   files are on his HF snapshot) — the paper's stricter protocol, testing spec-distribution
   generalization beyond `pair=self`.
+- [ ] **`pair=task` for counting** (0 new collection needed): the counting train files contain
+  2–27 same-instance demos per task, so pairs are available from existing files; the val file's
+  other demo serves as the eval spec. Retrain NTP + CVC ×2 replicas, re-eval with
+  `--pair task --spec-data`, report per-n. Comparable to the published counting rows
+  (button 40%, bowl 30%, pepper 30% — all failing n≥2 under `pair=task`).
+- [ ] **OOD-variant collection for counting** (the VLA-REPLICA one-shot set): the ID-distribution
+  val sets are in-distribution (new layouts only). `collect_memory.py --variants` (e.g. ids 71–75,
+  51/56/60 — new object configurations/counts) collects one demo per OOD variant, deterministic.
+  Then: eval CVC vs NTP one-shot on the OOD set, per-n. All current counting results are
+  `pair=self` on ID-distribution val episodes — no OOD tested yet.
 - [ ] **Adversarial condition** (paper §VII-A): add a disturbance hook to the eval loop (random
   force on the towers, p=25%, after each stack) and compare recovery NTP vs CVC
-  (paper: reactive 0.863 → 0.663, GRU 0.884 → 0.422).
+  (paper: reactive 0.863 → 0.663, GRU 0.884 → 0.422). This is also the first eval axis where
+  *repeat runs* are meaningful (each run sees different knock patterns).
+- [ ] **Get Theo's raw eval JSONs + checkpoints** (ask; they are laptop-only): `results/final/rollout_*.json`
+  and the checkpoint set — `results/` and `checkpoints/` are gitignored on his side, so only the
+  summarized numbers are in `docs/training_and_eval.md`. Needed for per-episode comparison before
+  the milestone freeze; our side's eval JSONs are all committed.
 - [ ] **Counting scale-up**: 50 episodes/task is small and pepper is the weakest task (30%, shortest
   cycle, most visual count signal). Cheap levers: more demos per task (`--demos-per-task`) and/or a
   finer lag grid around the probed values (button 25, bowl 15, pepper 25).
