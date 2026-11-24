@@ -1,0 +1,224 @@
+{
+ "summary": {
+  "kind": "press_button",
+  "episodes": 10,
+  "success_rate": 0.4,
+  "aborted": 3,
+  "success_by_n": {
+   "1": 1.0,
+   "3": 0.0
+  },
+  "count_exact": 0.4,
+  "count_error_mean": 1.2,
+  "ckpt": "checkpoints/button_ptask.pt",
+  "data": "datasets/button_val.h5",
+  "mode": "model",
+  "merged": false,
+  "pair": "task",
+  "spec_data": null,
+  "spec_fallbacks": 0,
+  "seconds": 12.8
+ },
+ "episodes": [
+  {
+   "episode": "ep_00000",
+   "task_id": "press_button_button_1",
+   "seed": 5000,
+   "success": true,
+   "api_calls": 5,
+   "demo_api_calls": 5,
+   "aborted": null,
+   "invalid_calls": 0,
+   "sim_steps": 196,
+   "frame0_err": 1.4901161193847656e-08,
+   "spec_is_self": false,
+   "spec_episode": 5,
+   "n": 1,
+   "count": 1,
+   "terms": {
+    "count_ok": true,
+    "home_ok": true
+   }
+  },
+  {
+   "episode": "ep_00001",
+   "task_id": "press_button_button_1",
+   "seed": 5001,
+   "success": true,
+   "api_calls": 5,
+   "demo_api_calls": 5,
+   "aborted": null,
+   "invalid_calls": 0,
+   "sim_steps": 76,
+   "frame0_err": 1.4901161193847656e-08,
+   "spec_is_self": false,
+   "spec_episode": 4,
+   "n": 1,
+   "count": 1,
+   "terms": {
+    "count_ok": true,
+    "home_ok": true
+   }
+  },
+  {
+   "episode": "ep_00002",
+   "task_id": "press_button_button_3",
+   "seed": 5002,
+   "success": false,
+   "api_calls": 19,
+   "demo_api_calls": 9,
+   "aborted": "max API calls 19 exceeded",
+   "invalid_calls": 0,
+   "sim_steps": 305,
+   "frame0_err": 1.4901161193847656e-08,
+   "spec_is_self": false,
+   "spec_episode": 7,
+   "n": 3,
+   "count": 9,
+   "terms": {
+    "count_ok": false,
+    "home_ok": false
+   }
+  },
+  {
+   "episode": "ep_00003",
+   "task_id": "press_button_button_3",
+   "seed": 5003,
+   "success": false,
+   "api_calls": 19,
+   "demo_api_calls": 9,
+   "aborted": "max API calls 19 exceeded",
+   "invalid_calls": 0,
+   "sim_steps": 582,
+   "frame0_err": 1.4901161193847656e-08,
+   "spec_is_self": false,
+   "spec_episode": 6,
+   "n": 3,
+   "count": 9,
+   "terms": {
+    "count_ok": false,
+    "home_ok": false
+   }
+  },
+  {
+   "episode": "ep_00004",
+   "task_id": "press_button_button_1",
+   "seed": 5004,
+   "success": true,
+   "api_calls": 5,
+   "demo_api_calls": 5,
+   "aborted": null,
+   "invalid_calls": 0,
+   "sim_steps": 65,
+   "frame0_err": 1.4901161193847656e-08,
+   "spec_is_self": false,
+   "spec_episode": 0,
+   "n": 1,
+   "count": 1,
+   "terms": {
+    "count_ok": true,
+    "home_ok": true
+   }
+  },
+  {
+   "episode": "ep_00005",
+   "task_id": "press_button_button_1",
+   "seed": 5005,
+   "success": true,
+   "api_calls": 5,
+   "demo_api_calls": 5,
+   "aborted": null,
+   "invalid_calls": 0,
+   "sim_steps": 196,
+   "frame0_err": 1.4901161193847656e-08,
+   "spec_is_self": false,
+   "spec_episode": 0,
+   "n": 1,
+   "count": 1,
+   "terms": {
+    "count_ok": true,
+    "home_ok": true
+   }
+  },
+  {
+   "episode": "ep_00006",
+   "task_id": "press_button_button_3",
+   "seed": 5006,
+   "success": false,
+   "api_calls": 5,
+   "demo_api_calls": 9,
+   "aborted": null,
+   "invalid_calls": 0,
+   "sim_steps": 204,
+   "frame0_err": 2.9802322387695312e-08,
+   "spec_is_self": false,
+   "spec_episode": 2,
+   "n": 3,
+   "count": 1,
+   "terms": {
+    "count_ok": false,
+    "home_ok": true
+   }
+  },
+  {
+   "episode": "ep_00007",
+   "task_id": "press_button_button_3",
+   "seed": 5007,
+   "success": false,
+   "api_calls": 5,
+   "demo_api_calls": 9,
+   "aborted": null,
+   "invalid_calls": 0,
+   "sim_steps": 177,
+   "frame0_err": 1.4901161193847656e-08,
+   "spec_is_self": false,
+   "spec_episode": 2,
+   "n": 3,
+   "count": 1,
+   "terms": {
+    "count_ok": false,
+    "home_ok": true
+   }
+  },
+  {
+   "episode": "ep_00008",
+   "task_id": "press_button_button_3",
+   "seed": 5008,
+   "success": false,
+   "api_calls": 5,
+   "demo_api_calls": 9,
+   "aborted": null,
+   "invalid_calls": 0,
+   "sim_steps": 114,
+   "frame0_err": 2.9802322387695312e-08,
+   "spec_is_self": false,
+   "spec_episode": 2,
+   "n": 3,
+   "count": 1,
+   "terms": {
+    "count_ok": false,
+    "home_ok": true
+   }
+  },
+  {
+   "episode": "ep_00009",
+   "task_id": "press_button_button_3",
+   "seed": 5009,
+   "success": false,
+   "api_calls": 19,
+   "demo_api_calls": 9,
+   "aborted": "max API calls 19 exceeded",
+   "invalid_calls": 0,
+   "sim_steps": 386,
+   "frame0_err": 1.4901161193847656e-08,
+   "spec_is_self": false,
+   "spec_episode": 8,
+   "n": 3,
+   "count": 9,
+   "terms": {
+    "count_ok": false,
+    "home_ok": false
+   }
+  }
+ ]
+}

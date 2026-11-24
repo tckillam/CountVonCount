@@ -62,7 +62,8 @@ the same order). Neither setting is a guaranteed exact replica; both are reporte
 
 Scoping requires the demo slice for step *k* to be about the same object as the one to act on:
 same-task demos with *different objects* gave 62% object accuracy and 0% rollout success on all 3
-seeds (sorting); same-instance demos give 98–99.6%. Pairing rule
+seeds (sorting; those runs are kept in `results/ntp/history/3_sort_ptask_different_objects/`);
+same-instance demos give 98–99.6%. Pairing rule
 (`ntp.data.pair_spec_episodes`): same `task_id` and same instance (`Episode.instance()`), random
 draw; training also requires the same call structure so scope labels line up; an episode without a
 partner uses its own demo.
@@ -229,3 +230,8 @@ Reading the numbers:
 | + merge moves, object mask (final) | 96% | 70% (unmerged traces) / 20–66% (merged traces, 2 replicas) |
 
 NTP reproduced on regenerated data + merged moves: **90%** (45/50), 0 aborted.
+
+Rollout results are tracked in git: `results/ntp/final/` holds the final NTP runs
+(`rollout_{task}.json` = pair=self, `rollout_{task}_ptask.json` = pair=task, `_s1`/`_s2` = sorting
+seeds), `results/ntp/history/` the older runs (original, zero-step-fix, failed sorting pair=task),
+`results/ntp/run_logs/` the job logs; our CVC runs are in `results/cvc/`.
