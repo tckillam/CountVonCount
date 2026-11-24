@@ -65,6 +65,12 @@ dataset cross-validation in `docs/datasets.md` (cross-validation section); Theo'
   and the checkpoint set — `results/` and `checkpoints/` are gitignored on his side, so only the
   summarized numbers are in `docs/training_and_eval.md`. Needed for per-episode comparison before
   the milestone freeze; our side's eval JSONs are all committed.
+- [ ] **Probe the delta-token lag for every task**: button is done (25, probed). Remaining:
+  bowl + pepper re-probe (token caches at candidate lags already exist for {15, 25, 30}; ~2 min
+  each), stacking probe (needs token caches at candidate lags — build via
+  `tools/compute_delta_tokens.py --lag`), sorting + cleanup (need frames collected first — the
+  published traces are state-only; recollect with frames like the counting tasks, then build
+  caches and probe). Update `docs/training_and_eval.md` "Delta-token lag choice" with the results.
 - [ ] **Counting scale-up**: 50 episodes/task is small and pepper is the weakest task (30%, shortest
   cycle, most visual count signal). Cheap levers: more demos per task (`--demos-per-task`) and/or a
   finer lag grid around the probed values (button 25, bowl 15, pepper 25).

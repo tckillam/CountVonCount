@@ -83,7 +83,7 @@ of the task. With `task`, stacking and sorting train on twice as many executions
 | Spec stride (`--spec-stride`) | 10 |
 | Seed (`--seed`) | 0 (sorting also 1, 2 for run-to-run spread) |
 | Checkpoint | the final epoch (no early stopping or model selection); stores `spec_stride`, `merge_moves`, `pair`, `seed` in `extra` |
-| **(CVC only)** Delta lag (`--lag`) | per dataset: stacking 15; button 25, bowl 15, pepper 25 — chosen by probe (below) |
+| **(CVC only)** Delta lag (`--lag`) | button 25 (probed); stacking 15, bowl 15, pepper 25 (estimates — **TBD by probe**); sorting, cleanup **TBD** (no CVC model yet) |
 | **(CVC only)** Delta tokens (`--delta-cache`) | cvc_v1 files are their own token source; pixel-free training (a full image-bearing trace decompresses to ~65 GB — never load eagerly) |
 
 Teacher-forced metrics (`acc/prog`, `acc/arg_obj`, `acc/arg_mode`, `acc/scope`, `acc/eop`) are
@@ -127,15 +127,20 @@ best held-out probe accuracy wins.
 
 | Task | 15 | 25 | 30 | chosen |
 |---|---|---|---|---|
-| Button | 90.1% | **93.7%** | 92.9% | 25 |
-| Bowl | — | — | — | 15 |
-| Pepper | — | — | — | 25 |
+| Button | 90.1% | **93.7%** | 92.9% | 25 (probed) |
+| Bowl | TBD | TBD | TBD | 15 (estimate) |
+| Pepper | TBD | TBD | TBD | 25 (estimate) |
+| Stacking | TBD (default) | TBD | TBD | 15 (default, unprobed) |
+| Sorting | TBD | TBD | TBD | — (no CVC model yet) |
+| Cleanup | TBD | TBD | TBD | — (no CVC model yet) |
 
 Button is the clearest case: one press cycle is ~29 sim steps, so lag 15 spans half a cycle and
 probed worst; lag 25 ≈ one cycle and won. Stacking keeps the default 15 (primitives are ~10–30
-steps there, matching the original EvoMem-VLA choice). Bowl and pepper were set from the same
-cycle-length reasoning (bowl's lift cycle ~20 steps, pepper's shake cycle ~23 steps) before the
-probe was built; re-probing them is cheap if finer granularity is wanted.
+steps there, matching the original EvoMem-VLA choice). Bowl (lift cycle ~20 steps) and pepper
+(shake cycle ~23 steps) were set from that cycle-length reasoning, not probed — probing them needs
+only token caches at candidate lags (~2 min each; the raw traces already have frames). Sorting and
+cleanup need frames collected first (the published traces are state-only) before lags can be
+probed.
 
 ## Sim rollout evaluation (closed-loop)
 
