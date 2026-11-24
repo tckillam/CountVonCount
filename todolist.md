@@ -3,8 +3,8 @@
 **Setup:** all GPU work on **robotics-server-1 (RS1)**, in `~/marcb/CountVonCount` (venv, weights,
 caches stay local-only; HF token in `hf_cache/token` — refresh ~monthly; `unset HF_TOKEN` before runs).
 
-**Docs:** dataset formats in `docs/datasets.md`; milestone results in `docs/counting_milestone.md`;
-dataset cross-validation in `docs/dataset_cross_validation.md`; Theo's baseline methods and results in
+**Docs:** dataset formats in `docs/datasets.md`; milestone results in `docs/datasets.md` (counting section);
+dataset cross-validation in `docs/datasets.md` (cross-validation section); Theo's baseline methods and results in
 `docs/training_and_eval.md`; model details in `docs/ntp.md`.
 
 ## Completed
@@ -19,7 +19,7 @@ dataset cross-validation in `docs/dataset_cross_validation.md`; Theo's baseline 
   (`tests/test_samples_bridge.py`); counting keeps its reactive ambiguity by design — the memory testbed.
 - [x] **Stacking dataset**: 1050 episodes collected with frames on RS1 (Theo's seed recipe;
   cross-validated against his HF snapshot — structure identical, float-noise close:
-  `docs/dataset_cross_validation.md`).
+  `docs/datasets.md` (cross-validation section)).
 - [x] **Delta tokens + cvc_v1 format**: recorder-exact pairs (95k pairs, 296 MB), cache validated
   (0 misses, batch-invariant, pixel-free replay == live encoder), format documented
   (`docs/datasets.md`), everything published to HF **CSC2626/cvc** (stacking + counting, 8 files).
@@ -33,10 +33,10 @@ dataset cross-validation in `docs/dataset_cross_validation.md`; Theo's baseline 
   (button reproduces Theo's episodes byte-for-byte); lag probed per task (25/15/25 — the default 15
   spans half a repetition cycle); NTP + CVC × 2 replicas trained and evaluated. **NTP 0% on every
   task/n/replica** (reactive press/shake loop, count error +23 on button); **CVC 50–60%
-  button/bowl, 30% pepper, with n=3 at 60–100% vs NTP's 0%**. Details: `docs/counting_milestone.md`.
+  button/bowl, 30% pepper, with n=3 at 60–100% vs NTP's 0%**. Details: `docs/datasets.md` (counting section).
 - [x] **Dataset cross-validation vs Theo's HF snapshot**: stacking float-noise close (events
   identical on all 1050 episodes), counting distribution-equal (padding + retry-order differences
-  only). `docs/dataset_cross_validation.md`.
+  only). `docs/datasets.md` (cross-validation section).
 
 ## Open
 
