@@ -117,13 +117,21 @@ Findings:
    program until the step budget aborts (button's +23 count error = runaway pressing). Matches the
    reactive-ambiguity analysis in `docs/ntp.md` §9.
 2. **CVC is better on every task and aggregate**: 50–60% (button/bowl), 30% (pepper), count-exact
-   30–60% vs 0% — far outside eval noise (±15 on 10-episode sets).
+   30–60% vs 0% — far outside eval noise (±15 on 10-episode sets). The NTP 0% is nevertheless
+   robust: 6 independent runs, plus diagnostic traces showing the press loop directly.
 3. **n=3 is the sharpest signal**: NTP 0% everywhere; CVC 60–100% — program history plus
    cycle-aligned delta tokens break the tie a reactive core provably cannot.
 4. CVC's residual failures are mostly undercounting/early stop (count error ≈ −1 to −2), not
-   overcounting. Pepper is the weakest task (shortest cycle, most visual count signal).
-5. Training-run variance is large (identical stacking configs ranged 70%↔0%); the comparison uses
+   overcounting — the memory stops the loop but does not always keep the count.
+5. Pepper is the weakest task (30%): the shortest cycle and the most visual count signal — a
+   candidate for a finer lag grid and more training data.
+6. Training-run variance is large (identical stacking configs ranged 70%↔0%); the comparison uses
    2 replicas per model and agrees in direction on every task.
+
+Artifacts: raw traces with frames `/mnt/data/ramy/cvc/counting_raw/`, cvc_v1 files
+`/mnt/data/ramy/cvc/cvc_dataset_counting/` (both published on HF `CSC2626/cvc`), per-lag token
+caches `counting_tokens_{task}_l{15,25,30}.h5`, probe `tools/count_probe.py`, eval JSONs and
+checkpoints under `/mnt/data/ramy/cvc/`.
 
 ## Stacking results — NTP vs CVC (closed-loop, 50 val episodes, pair=self)
 
