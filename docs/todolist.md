@@ -2,7 +2,7 @@
 
 - [x] **Vision stack**: DINOv3 ViT-B/16 + DeltaTok gDelta (768-d, frozen) selected, gated weights
   obtained, RS1 env built, end-to-end smoke test PASS (`tools/smoke_test_deltatok.py`,
-  `results/smoke_test.md`, `results/versions.txt`).
+  `results/cvc/smoke_test.md`, `results/cvc/versions.txt`).
 - [x] **Memory implemented**: 33-slot `StateEvolutionMemory` + `SlotProjection` (`ntp/evomem.py`),
   wired into data/executor/train, checkpoints round-trip the context encoder, tests pass.
 - [x] **Branch integrated with the baseline NTP work**: rebased/merged repeatedly (incl. the final
@@ -50,11 +50,16 @@
   force on the towers, p=25%, after each stack) and compare recovery NTP vs CVC
   (paper: reactive 0.863 → 0.663, GRU 0.884 → 0.422). This is also the first eval axis where
   *repeat runs* are meaningful (each run sees different knock patterns).
-- [ ] **Get the baseline's raw eval JSONs + checkpoints** (ask the NTP-branch authors; they are
-  laptop-only): `results/final/rollout_*.json`
-  and the checkpoint set — `results/` and `checkpoints/` are gitignored on their side, so only the
-  summarized numbers are in `docs/training_and_eval.md`. Needed for per-episode comparison before
-  the milestone freeze; our side's eval JSONs are all committed.
+- [x] **Get the baseline's raw eval JSONs + checkpoints**: done — `results/ntp/{final,history,run_logs}/`
+  (merged from the NTP branch) and the checkpoints published on HF `CSC2626/ntp` (pulled to RS1).
+  Needed for per-episode comparison; our CVC eval JSONs are tracked in `results/cvc/`.
+- [ ] **Replicate the baseline's counting results to explain the 0%-vs-nonzero discrepancy**: the
+  published NTP baseline gets 30–40% on button/bowl/pepper (n=1 up to 75–100%, bowl n=3 at 33%;
+  `results/ntp/final/rollout_{button,bowl,pepper}*.json`), while our NTP rerun is flat 0% on every
+  task/n/replica (`results/cvc/eval_*_ntp_r*.json`, count error +23 runaway on button). Load his HF
+  checkpoints, re-run his eval episodes with our harness, and diff the two protocols (budgets,
+  zero-step handling, eval episode set, object mask) to find where the gap comes from — a 0% vs 33%
+  gap on identical configs is an instrumentation difference until proven otherwise.
 - [ ] **Probe the delta-token lag for every task**: button is done (25, probed). Remaining:
   bowl + pepper re-probe (token caches at candidate lags already exist for {15, 25, 30}; ~2 min
   each), stacking probe (needs token caches at candidate lags — build via

@@ -1,0 +1,221 @@
+{
+ "summary": {
+  "kind": "pour_pepper",
+  "episodes": 10,
+  "success_rate": 0.3,
+  "aborted": 1,
+  "success_by_n": {
+   "1": 0.0,
+   "2": 0.2,
+   "3": 0.6666666666666666
+  },
+  "count_exact": 0.3,
+  "count_error_mean": 0.5,
+  "ckpt": "/mnt/data/ramy/cvc/checkpoints/counting_pepper_cvc_r2.pt",
+  "data": "/mnt/data/ramy/cvc/cvc_dataset_counting/pepper_val.h5",
+  "mode": "model",
+  "seconds": 94.0
+ },
+ "episodes": [
+  {
+   "episode": "ep_00000",
+   "task_id": "pour_pepper_red_2",
+   "seed": 5000,
+   "success": false,
+   "api_calls": 16,
+   "demo_api_calls": 14,
+   "aborted": null,
+   "invalid_calls": 0,
+   "sim_steps": 213,
+   "frame0_err": 0.0,
+   "n": 2,
+   "count": 3,
+   "terms": {
+    "count_ok": false,
+    "home_ok": true,
+    "pepper_left": true,
+    "pepper_upright": true
+   }
+  },
+  {
+   "episode": "ep_00001",
+   "task_id": "pour_pepper_red_2",
+   "seed": 5001,
+   "success": true,
+   "api_calls": 14,
+   "demo_api_calls": 14,
+   "aborted": null,
+   "invalid_calls": 0,
+   "sim_steps": 179,
+   "frame0_err": 0.0,
+   "n": 2,
+   "count": 2,
+   "terms": {
+    "count_ok": true,
+    "home_ok": true,
+    "pepper_left": true,
+    "pepper_upright": true
+   }
+  },
+  {
+   "episode": "ep_00002",
+   "task_id": "pour_pepper_red_2",
+   "seed": 5003,
+   "success": false,
+   "api_calls": 12,
+   "demo_api_calls": 14,
+   "aborted": null,
+   "invalid_calls": 0,
+   "sim_steps": 171,
+   "frame0_err": 0.0,
+   "n": 2,
+   "count": 1,
+   "terms": {
+    "count_ok": false,
+    "home_ok": true,
+    "pepper_left": true,
+    "pepper_upright": true
+   }
+  },
+  {
+   "episode": "ep_00003",
+   "task_id": "pour_pepper_red_1",
+   "seed": 5004,
+   "success": false,
+   "api_calls": 16,
+   "demo_api_calls": 12,
+   "aborted": null,
+   "invalid_calls": 0,
+   "sim_steps": 213,
+   "frame0_err": 0.0,
+   "n": 1,
+   "count": 3,
+   "terms": {
+    "count_ok": false,
+    "home_ok": true,
+    "pepper_left": true,
+    "pepper_upright": true
+   }
+  },
+  {
+   "episode": "ep_00004",
+   "task_id": "pour_pepper_red_3",
+   "seed": 5006,
+   "success": true,
+   "api_calls": 16,
+   "demo_api_calls": 16,
+   "aborted": null,
+   "invalid_calls": 0,
+   "sim_steps": 207,
+   "frame0_err": 0.0,
+   "n": 3,
+   "count": 3,
+   "terms": {
+    "count_ok": true,
+    "home_ok": true,
+    "pepper_left": true,
+    "pepper_upright": true
+   }
+  },
+  {
+   "episode": "ep_00005",
+   "task_id": "pour_pepper_red_1",
+   "seed": 5007,
+   "success": false,
+   "api_calls": 16,
+   "demo_api_calls": 12,
+   "aborted": null,
+   "invalid_calls": 0,
+   "sim_steps": 200,
+   "frame0_err": 0.0,
+   "n": 1,
+   "count": 3,
+   "terms": {
+    "count_ok": false,
+    "home_ok": true,
+    "pepper_left": true,
+    "pepper_upright": true
+   }
+  },
+  {
+   "episode": "ep_00006",
+   "task_id": "pour_pepper_red_2",
+   "seed": 5008,
+   "success": false,
+   "api_calls": 16,
+   "demo_api_calls": 14,
+   "aborted": null,
+   "invalid_calls": 0,
+   "sim_steps": 207,
+   "frame0_err": 0.0,
+   "n": 2,
+   "count": 3,
+   "terms": {
+    "count_ok": false,
+    "home_ok": true,
+    "pepper_left": true,
+    "pepper_upright": true
+   }
+  },
+  {
+   "episode": "ep_00007",
+   "task_id": "pour_pepper_red_2",
+   "seed": 5009,
+   "success": false,
+   "api_calls": 16,
+   "demo_api_calls": 14,
+   "aborted": null,
+   "invalid_calls": 0,
+   "sim_steps": 221,
+   "frame0_err": 0.0,
+   "n": 2,
+   "count": 3,
+   "terms": {
+    "count_ok": false,
+    "home_ok": true,
+    "pepper_left": true,
+    "pepper_upright": true
+   }
+  },
+  {
+   "episode": "ep_00008",
+   "task_id": "pour_pepper_red_3",
+   "seed": 5010,
+   "success": true,
+   "api_calls": 16,
+   "demo_api_calls": 16,
+   "aborted": null,
+   "invalid_calls": 0,
+   "sim_steps": 208,
+   "frame0_err": 0.0,
+   "n": 3,
+   "count": 3,
+   "terms": {
+    "count_ok": true,
+    "home_ok": true,
+    "pepper_left": true,
+    "pepper_upright": true
+   }
+  },
+  {
+   "episode": "ep_00009",
+   "task_id": "pour_pepper_red_3",
+   "seed": 5011,
+   "success": false,
+   "api_calls": 11,
+   "demo_api_calls": 16,
+   "aborted": "shake did not return within 50 steps",
+   "invalid_calls": 0,
+   "sim_steps": 147,
+   "frame0_err": 0.0,
+   "n": 3,
+   "count": 2,
+   "terms": {
+    "count_ok": false,
+    "home_ok": false,
+    "pepper_left": true,
+    "pepper_upright": true
+   }
+  }
+ ]
+}
