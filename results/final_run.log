@@ -1,0 +1,11 @@
+20:50:22 training
+20:50:22 train stack
+20:55:05 train sort
+21:02:09 train cleanup
+21:15:19 train sort_s1
+21:22:25 train sort_s2
+21:29:23 rollout stack + cleanup
+21:36:52 rollout sort + sort_s1
+21:54:03 rollout sort_s2 + button
+22:13:41 rollout bowl + pepper
+22:14:00 done
