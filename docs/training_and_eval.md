@@ -55,7 +55,7 @@ Why `task` uses the same objects and order: NTP slices the demo step by step (sc
 sub-program for the matching step. If the demo shows other objects or another pick order, the slice for step *k* is
 about a different object than the one to pick, and the model can only guess. We first trained sorting on same-task
 demos with different objects (the sorting training file's other demos share only the category→tray mapping): object
-accuracy 62%, rollout success 0% for all 3 seeds (kept in `results/final/sort_ptask_v1/`). With same-instance spec
+accuracy 62%, rollout success 0% for all 3 seeds (kept in `results/history/3_sort_ptask_different_objects/`). With same-instance spec
 demos it is 98–99.6% and 68–79%.
 
 Pairing rule (`ntp.data.pair_spec_episodes`): same `task_id` and same instance (`Episode.instance()`: every
@@ -220,10 +220,13 @@ Reading the numbers:
 | + merge moves, object mask (final) | 96% | 84% (3 seeds) | 100% |
 
 Old checkpoints: `checkpoints/{stack,sort}_before_noop_fix.pt`, `checkpoints/{stack,sort,cleanup}_before_merge.pt`.
-Old rollouts: `results/rollout_*.json`; final ones in `results/final/`.
+Rollout results (`results/`, tracked in git): `final/` holds the final runs above (`rollout_{task}.json` = pair=self,
+`rollout_{task}_ptask.json` = pair=task, `_s1` / `_s2` = sorting seeds); `history/1_original/` the 2026-11-20 runs,
+`history/2_zero_step_fix/` the stacking and sorting runs after the zero-step fix, `history/3_sort_ptask_different_objects/`
+the failed sorting pair=task attempt; `run_logs/` the job logs and the CPU temperature log (`temps.log`).
 
 ## Thermal limits (this laptop)
 
 Rollouts and data collection are CPU-bound (MuJoCo); only training uses the GPU. On this laptop 17 or 8 parallel
 sim processes pushed the CPU package to 95–99 °C within seconds; 4 processes hold about 80–88 °C. All runs above were
-done with at most 4 sim processes, one thread each, and a watchdog that pauses jobs at 94 °C and stops them at 99 °C.
+done with at most 4 sim processes, one thread each, and a watchdog that pauses jobs at 94 °C and stops them at 99 °C (readings in `results/run_logs/temps.log`).
