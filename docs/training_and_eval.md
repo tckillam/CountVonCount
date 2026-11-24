@@ -10,7 +10,7 @@ Two models train and evaluate on the same raw-trace datasets:
   `docs/datasets.md` §B for the embedded-token format, `docs/datasets.md` (counting section) §Setup for the
   probed lags).
 
-Dataset formats and generation: `docs/datasets.md`, `docs/dataset_generation.md`. Model details:
+Dataset formats, generation and validation: `docs/datasets.md`. Model details:
 `docs/ntp.md`. Everything below applies to **both** models unless marked **(NTP only)** or
 **(CVC only)**.
 
@@ -83,7 +83,7 @@ of the task. With `task`, stacking and sorting train on twice as many executions
 | Spec stride (`--spec-stride`) | 10 |
 | Seed (`--seed`) | 0 (sorting also 1, 2 for run-to-run spread) |
 | Checkpoint | the final epoch (no early stopping or model selection); stores `spec_stride`, `merge_moves`, `pair`, `seed` in `extra` |
-| **(CVC only)** Delta lag (`--lag`) | per dataset: stacking 15; button 25, bowl 15, pepper 25 (probed, see `docs/datasets.md` (counting section)) |
+| **(CVC only)** Delta lag (`--lag`) | per dataset: stacking 15; button 25, bowl 15, pepper 25 — chosen by probe (below) |
 | **(CVC only)** Delta tokens (`--delta-cache`) | cvc_v1 files are their own token source; pixel-free training (a full image-bearing trace decompresses to ~65 GB — never load eagerly) |
 
 Teacher-forced metrics (`acc/prog`, `acc/arg_obj`, `acc/arg_mode`, `acc/scope`, `acc/eop`) are
@@ -109,6 +109,33 @@ for t in button bowl pepper; do
     --out checkpoints/${t}_cvc.pt
 done
 ```
+
+## Delta-token lag choice (CVC only)
+
+The lag L controls the temporal span of every delta-token pair: rolling pairs `D(t-L, t)`,
+`D(t-2L, t-L)`, `D(t-3L, t-2L)` and one album pair `D(k-L, k)` per primitive call end. L sets how
+much world change each delta token can encode — too small and the pair spans a fraction of a
+primitive, too large and it blurs several repetitions together.
+
+**How it was chosen**: for each task, candidate lags were scored with a linear probe — every
+training episode is replayed through `StateEvolutionMemory` at the candidate lag (pixel-free, with
+tokens from that lag's cache), `memory.read()` is snapshotted at every control step, and a ridge
+regression predicts the ground-truth counter from the snapshot. The counter ground truth is the
+env's own hysteresis counter replicated offline from the logged object positions (button cap
+depression, bowl lift height, shaker-over-plate dips; `tools/count_probe.py`). The lag with the
+best held-out probe accuracy wins.
+
+| Task | 15 | 25 | 30 | chosen |
+|---|---|---|---|---|
+| Button | 90.1% | **93.7%** | 92.9% | 25 |
+| Bowl | — | — | — | 15 |
+| Pepper | — | — | — | 25 |
+
+Button is the clearest case: one press cycle is ~29 sim steps, so lag 15 spans half a cycle and
+probed worst; lag 25 ≈ one cycle and won. Stacking keeps the default 15 (primitives are ~10–30
+steps there, matching the original EvoMem-VLA choice). Bowl and pepper were set from the same
+cycle-length reasoning (bowl's lift cycle ~20 steps, pepper's shake cycle ~23 steps) before the
+probe was built; re-probing them is cheap if finer granularity is wanted.
 
 ## Sim rollout evaluation (closed-loop)
 

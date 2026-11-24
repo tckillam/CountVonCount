@@ -1,13 +1,10 @@
-# Datasets, results, and NTP-vs-CVC comparison
+# Datasets: formats, generation, verification, and results pointers
 
-All models train and evaluate on the same raw-trace datasets. Raw traces are the single source of
-truth: one HDF5 group per episode, one row per recorded timestep (`T+1` rows; the collector appends
-a terminal observation with a zero action), with the full program call tree under `events/`.
-Training views (index cards / samples) point back into them and never bake feature vectors.
-
-Formats: `raw_trace_v1` (state-only, published on HF `CSC2626/ntp`) and `cvc_v1` (the same trace
-plus embedded delta tokens, published on HF `CSC2626/cvc`). Generation is deterministic from
-seeds (`docs/dataset_generation.md`) — files are not shared, each side regenerates them.
+All models (NTP baseline and CVC) train and evaluate on the same raw-trace datasets. Raw traces
+are the single source of truth: one HDF5 group per episode, one row per recorded timestep (`T+1`
+rows; the collector appends a terminal observation with a zero action), with the full program call
+tree under `events/`. Training views (index cards / samples) point back into them and never bake
+feature vectors.
 
 ## Episode schema
 
@@ -37,7 +34,7 @@ cleanup. Absent/padded slots sit at the eef in the core frames (relative offset 
 in the memory states. A directory or glob path loads files in sorted order (canonical episode
 order).
 
-## `cvc_v1` additions — delta tokens embedded (CVC only)
+## `cvc_v1` — delta tokens embedded (CVC only)
 
 ```text
 ep_XXXXX/
@@ -61,8 +58,60 @@ ep_XXXXX/
 
 Conversion: `tools/make_cvc_dataset.py` (raw traces + a `delta_tokens_v1` cache from
 `tools/compute_delta_tokens.py` -> `cvc_v1`; `--merge-moves` embeds a merged call tree with
-per-step `prog_id` remapped). The lag is probed per task against the offline hysteresis counters
-(`tools/count_probe.py`).
+per-step `prog_id` remapped). The lag is probed per task (`tools/count_probe.py`; see
+`docs/training_and_eval.md`, "Delta-token lag choice").
+
+## Generation — deterministic from seeds
+
+The same task with the same seed always produces the same episode (verified: same command twice
+gives byte-identical arrays; two stored episodes rebuilt from their stored task + seed matched the
+published copies exactly). Every episode stores its `seed` and `task_id`.
+
+**Seeds**: a run starts at `--seed0` and adds 1 per **attempt**, including failed ones (the expert
+fails ~30% of stacking attempts; failed demos are discarded and the collector retries with the
+next seed). Parallel pieces therefore use disjoint seed blocks: training piece `k` starts at
+`k × 1,000,000`, so ranges never overlap.
+
+**Test vs training sets**: test files were single runs from `--seed0 0` (reproduce with the README
+commands). Training files were collected in parallel pieces — process `k` takes every `n`-th task
+of the split file's `train` list (`train[k::n]`) with `--seed0 k×1,000,000`; the pieces were then
+merged in order (`_0`, `_1`, …) with episodes renumbered. A different merge order gives the same
+episodes in a different order. Per-episode wall time on one core: stacking ~6 s, sorting ~7 s,
+cleanup ~3 s (≈ 3.5 h total for the three training sets).
+
+**Spec demos for `pair=task`** (`datasets/collect_spec_demos.py`): one extra demo per successful
+episode — same objects, goal order and constraints, new layout from a fresh seed (seed blocks
+20,000,000 / 30,000,000 / 100,000,000 for stack-train / sort-train / test specs; per-episode
+attempt counters, so a seed depends only on the episode). Source files are never modified; the
+new demos go to separate `*_spec.h5` files.
+
+**Counting tasks** (`collect_memory.py`): the task list (count `n`, colour) is drawn from a
+generator seeded with `--seed0`, then episodes run with seeds `seed0, seed0+1, …`, one per attempt
+(failed attempts retry the same task). Single-process runs (50 train episodes per task; small
+enough to never need splitting). The published val files were collected with `--variants` (2 demos
+per OOD variant, `--seed0 5000`); our regenerated val set used `--demos 10 --seed0 5000` — same
+variant distribution, different episode order (see Verification). Recollected with 512² frames in
+the adopted format (`docs/datasets.md`, section B).
+
+**New collections**: `--seed-scheme task_block` (`datasets/seeding.py`) gives each task a disjoint
+block of 1000 seeds (`seed0 + task_index × 1000 + attempt`), making runs split-independent. The
+default stays `counter` so every command above still reproduces the current files exactly
+(`tests/test_seeding.py`); each file records its scheme in the `seed_scheme` attr.
+
+## Verification
+
+- Same command run twice: byte-identical arrays (actions, positions, gripper, programs, `ok`).
+- Two stored training episodes rebuilt from their stored task + seed: identical to the published
+  copies.
+- Regenerated datasets vs the published HF snapshot (`tools/compare_datasets.py`,
+  `tools/compare_counting.py`): stacking — every episode matches on seed, task_id, n_steps and the
+  full event tree; `obj_pos` within machine float noise (byte-exact 131/1000, worst 8 µm; test
+  worst 0.8 mm — contact amplification). Counting — button train within 0.1 mm on all 50
+  episodes; bowl/pepper contact-chaos divergence and different retry (burn) patterns; val sets
+  share the variant mix but differ in episode order. Same task distribution throughout; tokens
+  attach to the local timeline.
+- Caveat: machine-level float differences can grow over long contact-rich episodes; cross-machine
+  bit-identity is not a goal — distribution equality is.
 
 ## Published files
 
@@ -71,84 +120,10 @@ per-step `prog_id` remapped). The lag is probed per task against the offline hys
 | HF `CSC2626/ntp` | `stack/sort/cleanup_{train,test}.h5`, `button/bowl/pepper_{train,val}.h5`, plus `*_spec.h5` pair=task demo files (~259 MB + specs) |
 | HF `CSC2626/cvc` | `stack_{train,test}.h5` (lag 15), `button/bowl/pepper_{train,val}.h5` (lags 25/15/25, probed), ~360 MB total |
 
-## Regeneration vs published files — cross-validation
+## Results pointers
 
-Each side regenerates datasets from seeds; the regeneration was validated against the published
-HF snapshot (`tools/compare_datasets.py`, `tools/compare_counting.py`).
-
-**Stacking — structurally identical, machine-float close.** Every episode matches the published
-file on seed, task_id, n_steps and the full event tree; `obj_pos` differs only by machine float
-noise (byte-exact 131/1000, worst 8 µm; test worst 0.8 mm — contact amplification).
-
-**Counting — same distribution.** Button train: all 50 episodes within 0.1 mm (effectively
-identical). Bowl/pepper: same seeds/tasks but contact-chaos float divergence (worst 19 mm) and a
-different retry (burn) pattern after ~ep 15 (pepper). Val files: same variant mix, different
-episode order. Differences are collection-machine float noise and retry order — not structural.
-
-Verdict: regenerated datasets are the same task distribution, not bit-identical supervision.
-Each side's files are self-consistent with its own training and evaluation results.
-
-## Counting results — NTP vs CVC (closed-loop, 10 val episodes per task, 2 replicas)
-
-The counting tasks are the memory testbed: each repetition leaves the world in (nearly) the same
-state, so a stateless core cannot distinguish "press again" from "stop" (`docs/ntp.md` §9).
-Counting is never merged — the repetition ambiguity is kept by design.
-
-Setup: recollected with frames (512², published seed recipe); lag probed per task (button 25,
-bowl 15, pepper 25 — the default 15 spans half a repetition cycle and probed worst); training 100
-epochs, `pair=self`, stride 10; evaluation `ntp/rollout.py` with CVC driving the 33-slot memory on
-live DINOv3+DeltaTok deltas.
-
-| Task / model | success | by n | count-exact | mean count error |
-|---|---|---|---|---|
-| button NTP r1/r2 | **0% / 0%** | n1: 0%, n3: 0% | 0% | **+23.0** (runaway press loop) |
-| button CVC r1 | **60%** | n1: 60%, n3: 60% | 60% | −0.7 |
-| button CVC r2 | **50%** | n1: 20%, n3: 80% | 60% | +0.1 |
-| bowl NTP r1/r2 | **0% / 0%** | n1: 0%, n3: 0% | 0% | −1.8 |
-| bowl CVC r1 | **60%** | n1: 50%, n3: 75% | 60% | +0.4 |
-| bowl CVC r2 | **50%** | n1: 33%, n3: 75% | 50% | +0.6 |
-| pepper NTP r1/r2 | **0% / 0%** | n1: 0%, n2: 0%, n3: 0% | 0% | −2.1 |
-| pepper CVC r1 | **30%** | n1: 0%, n2: 0%, n3: 100% | 30% | +0.7 |
-| pepper CVC r2 | **30%** | n1: 0%, n2: 20%, n3: 67% | 30% | +0.5 |
-
-Findings:
-
-1. **NTP is at flat zero everywhere** — all tasks, all n, both replicas — looping the repetition
-   program until the step budget aborts (button's +23 count error = runaway pressing). Matches the
-   reactive-ambiguity analysis in `docs/ntp.md` §9.
-2. **CVC is better on every task and aggregate**: 50–60% (button/bowl), 30% (pepper), count-exact
-   30–60% vs 0% — far outside eval noise (±15 on 10-episode sets). The NTP 0% is nevertheless
-   robust: 6 independent runs, plus diagnostic traces showing the press loop directly.
-3. **n=3 is the sharpest signal**: NTP 0% everywhere; CVC 60–100% — program history plus
-   cycle-aligned delta tokens break the tie a reactive core provably cannot.
-4. CVC's residual failures are mostly undercounting/early stop (count error ≈ −1 to −2), not
-   overcounting — the memory stops the loop but does not always keep the count.
-5. Pepper is the weakest task (30%): the shortest cycle and the most visual count signal — a
-   candidate for a finer lag grid and more training data.
-6. Training-run variance is large (identical stacking configs ranged 70%↔0%); the comparison uses
-   2 replicas per model and agrees in direction on every task.
-
-Artifacts: raw traces with frames `/mnt/data/ramy/cvc/counting_raw/`, cvc_v1 files
-`/mnt/data/ramy/cvc/cvc_dataset_counting/` (both published on HF `CSC2626/cvc`), per-lag token
-caches `counting_tokens_{task}_l{15,25,30}.h5`, probe `tools/count_probe.py`, eval JSONs and
-checkpoints under `/mnt/data/ramy/cvc/`.
-
-## Stacking results — NTP vs CVC (closed-loop, 50 val episodes, pair=self)
-
-| Model | success |
-|---|---|
-| NTP, published data (final baseline) | **96%** |
-| NTP, regenerated data + merged moves (our rerun) | **90%** (45/50, 0 aborted) |
-| CVC, unmerged traces (lag 15) | **70%** (35/50) |
-| CVC, merged traces (lag 15, 2 replicas) | **20% / 66%** (bimodal) |
-
-Pair=task reference (NTP published): stacking **100%**, sorting **75%**, cleanup **94%**.
-
-Reading: NTP regenerated reproduces the published operating point (90% vs 96%, within the ±5–7
-noise of 50-episode sets). CVC sits at parity within run-to-run variance on stacking — the memory
-neither helps nor clearly hurts here. Stacking is the sanity check; the counting separation above
-is the thesis result. The full NTP-vs-CVC closed-loop tables for sorting/cleanup and the
-pair=task columns are in `docs/training_and_eval.md`.
+Closed-loop results and the NTP-vs-CVC comparison: `docs/training_and_eval.md` (stacking, sorting,
+cleanup, counting; pair self/task; per-n tables for counting).
 
 ## Artifacts
 
