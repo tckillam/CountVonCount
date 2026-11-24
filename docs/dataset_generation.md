@@ -161,8 +161,8 @@ Same idea, with one difference in how tasks are chosen:
 - If they ever are split, the same issue as NTP training applies: record each piece's `--seed0`.
 - Images: not yet verified that rendering is bit-identical between runs. Check once with two image runs before
   relying on regenerating instead of sharing files.
-- The current `button/bowl/pepper` files are in the old format and have no images. They must be re-collected for the
-  VLA after the Step 2 fields and the image size are decided (`docs/vla_dataset_plan.md`).
+- The current `button/bowl/pepper` files are in the old format and have no images. They were re-collected
+  for CVC with frames in the adopted format (`docs/datasets.md`, section B).
 
 ## Recommendations
 
