@@ -14,7 +14,11 @@
   "ckpt": "/mnt/data/ramy/cvc/checkpoints/counting_pepper_cvc_r1.pt",
   "data": "/mnt/data/ramy/cvc/cvc_dataset_counting/pepper_val.h5",
   "mode": "model",
-  "seconds": 97.3
+  "merged": false,
+  "pair": "self",
+  "spec_data": null,
+  "spec_fallbacks": 0,
+  "seconds": 97.8
  },
  "episodes": [
   {
@@ -28,6 +32,8 @@
    "invalid_calls": 0,
    "sim_steps": 213,
    "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 0,
    "n": 2,
    "count": 3,
    "terms": {
@@ -48,6 +54,8 @@
    "invalid_calls": 0,
    "sim_steps": 204,
    "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 1,
    "n": 2,
    "count": 3,
    "terms": {
@@ -68,6 +76,8 @@
    "invalid_calls": 0,
    "sim_steps": 171,
    "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 2,
    "n": 2,
    "count": 1,
    "terms": {
@@ -88,6 +98,8 @@
    "invalid_calls": 0,
    "sim_steps": 213,
    "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 3,
    "n": 1,
    "count": 3,
    "terms": {
@@ -108,6 +120,8 @@
    "invalid_calls": 0,
    "sim_steps": 207,
    "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 4,
    "n": 3,
    "count": 3,
    "terms": {
@@ -128,6 +142,8 @@
    "invalid_calls": 0,
    "sim_steps": 200,
    "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 5,
    "n": 1,
    "count": 3,
    "terms": {
@@ -148,6 +164,8 @@
    "invalid_calls": 0,
    "sim_steps": 207,
    "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 6,
    "n": 2,
    "count": 3,
    "terms": {
@@ -168,6 +186,8 @@
    "invalid_calls": 0,
    "sim_steps": 221,
    "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 7,
    "n": 2,
    "count": 3,
    "terms": {
@@ -188,6 +208,8 @@
    "invalid_calls": 0,
    "sim_steps": 208,
    "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 8,
    "n": 3,
    "count": 3,
    "terms": {
@@ -208,6 +230,8 @@
    "invalid_calls": 0,
    "sim_steps": 204,
    "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 9,
    "n": 3,
    "count": 3,
    "terms": {

@@ -13,7 +13,11 @@
   "ckpt": "/mnt/data/ramy/cvc/checkpoints/counting_button_cvc_r1.pt",
   "data": "/mnt/data/ramy/cvc/cvc_dataset_counting/button_val.h5",
   "mode": "model",
-  "seconds": 44.9
+  "merged": false,
+  "pair": "self",
+  "spec_data": null,
+  "spec_fallbacks": 0,
+  "seconds": 44.5
  },
  "episodes": [
   {
@@ -27,6 +31,8 @@
    "invalid_calls": 0,
    "sim_steps": 196,
    "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 0,
    "n": 1,
    "count": 1,
    "terms": {
@@ -45,6 +51,8 @@
    "invalid_calls": 0,
    "sim_steps": 15,
    "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 1,
    "n": 1,
    "count": 0,
    "terms": {
@@ -63,6 +71,8 @@
    "invalid_calls": 0,
    "sim_steps": 176,
    "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 2,
    "n": 3,
    "count": 3,
    "terms": {
@@ -81,6 +91,8 @@
    "invalid_calls": 0,
    "sim_steps": 15,
    "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 3,
    "n": 1,
    "count": 0,
    "terms": {
@@ -99,6 +111,8 @@
    "invalid_calls": 0,
    "sim_steps": 178,
    "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 4,
    "n": 3,
    "count": 1,
    "terms": {
@@ -117,6 +131,8 @@
    "invalid_calls": 0,
    "sim_steps": 196,
    "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 5,
    "n": 1,
    "count": 1,
    "terms": {
@@ -135,6 +151,8 @@
    "invalid_calls": 0,
    "sim_steps": 155,
    "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 6,
    "n": 1,
    "count": 1,
    "terms": {
@@ -153,6 +171,8 @@
    "invalid_calls": 0,
    "sim_steps": 15,
    "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 7,
    "n": 3,
    "count": 0,
    "terms": {
@@ -171,6 +191,8 @@
    "invalid_calls": 0,
    "sim_steps": 174,
    "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 8,
    "n": 3,
    "count": 3,
    "terms": {
@@ -189,6 +211,8 @@
    "invalid_calls": 0,
    "sim_steps": 242,
    "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 9,
    "n": 3,
    "count": 3,
    "terms": {
