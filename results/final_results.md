@@ -6,7 +6,7 @@ from the baseline's episodes — see `docs/datasets.md`); the baseline numbers a
 snapshot, reproduced exactly through our harness. Eval sets: counting 10 one-shot val episodes
 (ID variants), stacking 50, sorting 100, cleanup 50.
 
-## Baseline NTP (published snapshot)
+## Baseline NTP
 
 | Task | pair=self | pair=task |
 |---|---|---|
@@ -17,7 +17,7 @@ snapshot, reproduced exactly through our harness. Eval sets: counting 10 one-sho
 | Bowl | 40% (n=1: 50%, n=3: 33%) | 30% |
 | Pepper | 40% (n=1: 100%, n=2,3: 0%) | 30% |
 
-## CountVonCount (this effort, 1:1 datasets)
+## CountVonCount
 
 | Task | seed 0 (r1) | seed 1 (r2) |
 |---|---|---|
