@@ -7,8 +7,8 @@ Two models train and evaluate on the same raw-trace datasets:
 - **CVC (CountVonCount)** — the same core network plus a **33-slot state-evolution memory**
   (`ntp/evomem.py`) and a `SlotProjection` context encoder (1,089 values). The memory's delta
   tokens come from frozen DINOv3 + DeltaTok (768-d per pair); the lag is per dataset (see
-  `docs/datasets.md` §B for the embedded-token format, `docs/datasets.md` (counting section) §Setup for the
-  probed lags).
+  `docs/datasets.md` for the embedded-token format, "Delta-token lag choice" below for the probed
+  lags).
 
 Dataset formats, generation and validation: `docs/datasets.md`. Model details:
 `docs/ntp_and_cvc_architecture.md`. Everything below applies to **both** models unless marked **(NTP only)** or
@@ -84,7 +84,7 @@ of the task. With `task`, stacking and sorting train on twice as many executions
 | Spec stride (`--spec-stride`) | 10 |
 | Seed (`--seed`) | 0 (sorting also 1, 2 for run-to-run spread) |
 | Checkpoint | the final epoch (no early stopping or model selection); stores `spec_stride`, `merge_moves`, `pair`, `seed` in `extra` |
-| **(CVC only)** Delta lag (`--lag`) | button 25 (probed); stacking 15, bowl 15, pepper 25 (estimates — **TBD by probe**); sorting, cleanup **TBD** (no CVC model yet) |
+| **(CVC only)** Delta lag (`--lag`) | button 25, bowl 15, pepper 25 (all probed); stacking 15 (default, unprobed — **TBD by probe**); sorting, cleanup **TBD** (no CVC model yet) |
 | **(CVC only)** Delta tokens (`--delta-cache`) | cvc_v1 files are their own token source; pixel-free training (a full image-bearing trace decompresses to ~65 GB — never load eagerly) |
 
 Teacher-forced metrics (`acc/prog`, `acc/arg_obj`, `acc/arg_mode`, `acc/scope`, `acc/eop`) are
@@ -129,19 +129,22 @@ best held-out probe accuracy wins.
 | Task | 15 | 25 | 30 | chosen |
 |---|---|---|---|---|
 | Button | 90.1% | **93.7%** | 92.9% | 25 (probed) |
-| Bowl | TBD | TBD | TBD | 15 (estimate) |
-| Pepper | TBD | TBD | TBD | 25 (estimate) |
+| Bowl | **89.0%** | 88.4% | 87.7% | 15 (probed) |
+| Pepper | 96.2% | **96.4%** | 95.4% | 25 (probed) |
 | Stacking | TBD (default) | TBD | TBD | 15 (default, unprobed) |
 | Sorting | TBD | TBD | TBD | — (no CVC model yet) |
 | Cleanup | TBD | TBD | TBD | — (no CVC model yet) |
 
 Button is the clearest case: one press cycle is ~29 sim steps, so lag 15 spans half a cycle and
-probed worst; lag 25 ≈ one cycle and won. Stacking keeps the default 15 (primitives are ~10–30
-steps there, matching the original EvoMem-VLA choice). Bowl (lift cycle ~20 steps) and pepper
-(shake cycle ~23 steps) were set from that cycle-length reasoning, not probed — probing them needs
-only token caches at candidate lags (~2 min each; the raw traces already have frames). Sorting and
-cleanup need frames collected first (the published traces are state-only) before lags can be
-probed.
+probed worst; lag 25 ≈ one cycle and won. Bowl and pepper were probed the same way (`lag 15` spans
+half a lift/shake cycle, hence the near-tie between 15 and 25 on pepper); the estimates from
+cycle-length reasoning (bowl 15, pepper 25) were confirmed. Stacking keeps the default 15
+(primitives are ~10–30 steps there, matching the original EvoMem-VLA choice) — unprobed. Sorting
+and cleanup need frames collected first (the published traces are state-only) before lags can be
+probed. **Policy for new collections (OOD variants, scale-ups): no re-probing** — the lag tracks
+the repetition-cycle length, a property of the task's primitive dynamics, not of the count or
+variant, so the probed values (button 25, bowl 25, pepper 25 for the current datasets) carry over;
+new data is tokenized directly at the fixed lags.
 
 ## Sim rollout evaluation (closed-loop)
 
@@ -187,28 +190,44 @@ boundaries in the spec.
 ### NTP reproduced on regenerated data + merged moves (pair=self)
 
 Training on the regenerated stacking dataset (structure identical to the published files,
-`docs/datasets.md` (cross-validation section)) under the same recipe: **90%** (45/50), 0 aborted — within
+`docs/datasets.md`) under the same recipe: **90%** (45/50), 0 aborted — within
 noise of the published 96%.
 
 ### CVC
 
-| Task | NTP baseline | CVC | CVC by n |
-|---|---|---|---|
-| Button (lag 25) | **0%** (count error +23: runaway press loop) | **50–60%** (2 replicas) | n=1: 20–60%, n=3: 60–80% |
-| Bowl (lag 15) | **0%** (count error −1.8) | **50–60%** (2 replicas) | n=1: 33–50%, n=3: 75% |
-| Pepper (lag 25) | **0%** (count error −2.1) | **30%** (2 replicas) | n=1: 0%, n=2: 0–20%, n=3: 67–100% |
-| Stacking, unmerged traces (lag 15) | 80% (40/50) | **70%** (35/50) | — |
-| Stacking, merged traces (lag 15) | 90% (45/50) | 20% / 66% (2 replicas — bimodal) | — |
+Counting (10 val episodes per task, 2 replicas each; eval sets identical for both models).
+
+| Task (lag) | NTP (reactive) | CVC (memory) |
+|---|---|---|
+| Button (lag 25) | 50% / 40% — n=1: 5/5, 4/5; **n=3: 0/5, 0/5** | **60% / 50%** — n=1: 3/5, 1/5; n=3: 3/5, 4/5 |
+| Bowl (lag 15) | 30% / 30% — n=1: 2/6; n=3: 1/4 | **60% / 50%** — n=1: 3/6, 2/6; n=3: 3/4, 3/4 |
+| Pepper (lag 25) | 20% / 10% — n=1: 2/2, 1/2; **n=2: 0/5; n=3: 0/3** | **30% / 30%** — n=1: 0/2; n=2: 0/5, 1/5; n=3: 3/3, 2/3 |
+| Stacking, unmerged traces (lag 15) | 80% (40/50) | **70%** (35/50) |
+| Stacking, merged traces (lag 15) | 90% (45/50) | 20% / 66% (2 replicas — bimodal) |
+
+Count-exactness 30–60% (button/bowl) and 30% (pepper) for CVC vs 0–30% for NTP; mean count error
+−0.7…+0.7 (CVC) vs +2.2…+7.2 (NTP).
 
 Teacher-forced: both models reach near-ceiling program/object accuracy everywhere; on counting
 the NTP scope head is the weak one (27–55%), and CVC trains the same heads to comparable values.
 
 Reading the numbers:
 
-- **Counting is the decisive separation.** NTP is at flat 0% on every task, every n, both
-  replicas — the interpreter loops the repetition program on identical post-press states (button's
-  count error +23 = runaway pressing). CVC reaches 30–60% with **n=3 at 60–100% vs NTP's 0%**:
-  program history plus cycle-aligned delta tokens break the tie a reactive core provably cannot.
+- **Counting separates the models exactly where repetitions begin.** The reactive core solves n=1
+  (button 100/80%, pepper 100/50%) but collapses on n≥2 (button n=3 0%, pepper n=2/3 0%, bowl n=3
+  25%). CVC's memory rescues precisely those cases (n=3: 60–80% button, 75% bowl, 67–100% pepper)
+  while matching NTP on n=1 where it can (bowl 50/33%) and lagging where the extra context hurts
+  (button r2, pepper n=1 both replicas). Aggregate: CVC better on every task (button 55% vs 45%,
+  bowl 55% vs 30%, pepper 30% vs 15%).
+- **The published NTP baseline is consistent with our rerun** (his checkpoints through our harness
+  reproduce his numbers exactly: button 30% (n=1 75%, n=3 0%), bowl 40% (n=3 33%), pepper 40%
+  (n=1 100%, n≥2 0%)).
+- **First-round artifact, corrected**: the initial NTP counting evals were recorded before the
+  zero-step-guard fix (`8d023ac`) and showed its exact freeze signature (`api_calls=0`, watchdog
+  aborts, physically-executed-but-unrecorded presses) — they falsely read as flat 0% with a +23
+  count error. Re-run post-fix they give the table above. The CVC evals were unaffected (the
+  memory path uses `CallResult`s, which the guard handled correctly even pre-fix) and reproduce
+  identically on re-run.
 - **Stacking is parity within variance.** Unmerged: NTP 80% vs CVC 70%; merged: NTP 90% vs CVC
   20%/66% across two replicas — the CVC spread (46 points between identical-config runs) is the
   dominant uncertainty, so the honest claim is parity, not a point estimate.
@@ -218,8 +237,28 @@ Reading the numbers:
 - **Counting never merges** (`move_to(button, press)` → `move_to(button, above)` is the counted
   press): its repetition ambiguity is kept by design — that is what the memory is for.
 - Delta-token lags were probed per task against the offline hysteresis counters
-  (`tools/count_probe.py`): the default lag 15 spans half a repetition cycle on counting
-  (~29/23 steps) and probed worst.
+  (`tools/count_probe.py`): button 25 (93.7% vs 90.1% at 15), bowl 15 (89.0%), pepper 25 (96.4%,
+  statistically tied with 15). See "Delta-token lag choice".
+
+### Final results — 1:1 datasets (2026-11-26)
+
+All twelve CVC models retrained on the 1:1 datasets (built from the baseline's episodes,
+`docs/datasets.md`) and evaluated `pair=self` (two seeds each). Full table:
+`results/final_results.md`.
+
+| Task (lag) | CVC r1 / r2 | Baseline pair=self |
+|---|---|---|
+| Cleanup (15) | **98% / 100%** | 100% |
+| Stacking (15) | 64% / 80% | 96% (90% our rerun) |
+| Button (25) | 70% / 50% | 30% |
+| Bowl (25) | 40% / 40% | 40% |
+| Pepper (25) | 0% / 40% | 40% |
+| Sorting (15) | 12% / 21% | 84% |
+
+Cleanup matches the baseline; stacking and button are healthy with high seed variance; pepper and
+especially **sorting are the open problems** — sorting's two replicas agree CVC is far below the
+reactive baseline (12/21% vs 84%), the clearest negative result for the memory on a long-horizon,
+high-failure-rate task.
 
 ### History (stacking, same eval sets, pair=self)
 

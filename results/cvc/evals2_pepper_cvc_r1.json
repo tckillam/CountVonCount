@@ -1,0 +1,245 @@
+{
+ "summary": {
+  "kind": "pour_pepper",
+  "episodes": 10,
+  "success_rate": 0.0,
+  "aborted": 10,
+  "success_by_n": {
+   "1": 0.0,
+   "2": 0.0,
+   "3": 0.0
+  },
+  "count_exact": 0.0,
+  "count_error_mean": -2.0,
+  "ckpt": "/mnt/data/ramy/cvc/checkpoints_v2/counting_pepper_cvc_r1.pt",
+  "data": "/mnt/data/ramy/cvc/cvc_v2/pepper_val.h5",
+  "mode": "model",
+  "merged": false,
+  "pair": "self",
+  "spec_data": null,
+  "spec_fallbacks": 0,
+  "seconds": 26.4
+ },
+ "episodes": [
+  {
+   "episode": "ep_00000",
+   "task_id": "pour_pepper_red_1",
+   "seed": 5000,
+   "success": false,
+   "api_calls": 0,
+   "demo_api_calls": 12,
+   "aborted": "max depth 8 exceeded",
+   "invalid_calls": 0,
+   "sim_steps": 0,
+   "frame0_err": 1.4901161193847656e-08,
+   "spec_is_self": true,
+   "spec_episode": 0,
+   "n": 1,
+   "count": 0,
+   "terms": {
+    "count_ok": false,
+    "home_ok": true,
+    "pepper_left": false,
+    "pepper_upright": true
+   }
+  },
+  {
+   "episode": "ep_00001",
+   "task_id": "pour_pepper_red_1",
+   "seed": 5001,
+   "success": false,
+   "api_calls": 0,
+   "demo_api_calls": 12,
+   "aborted": "max depth 8 exceeded",
+   "invalid_calls": 0,
+   "sim_steps": 0,
+   "frame0_err": 1.4901161193847656e-08,
+   "spec_is_self": true,
+   "spec_episode": 1,
+   "n": 1,
+   "count": 0,
+   "terms": {
+    "count_ok": false,
+    "home_ok": true,
+    "pepper_left": false,
+    "pepper_upright": true
+   }
+  },
+  {
+   "episode": "ep_00002",
+   "task_id": "pour_pepper_red_3",
+   "seed": 5002,
+   "success": false,
+   "api_calls": 0,
+   "demo_api_calls": 16,
+   "aborted": "max depth 8 exceeded",
+   "invalid_calls": 0,
+   "sim_steps": 0,
+   "frame0_err": 1.4901161193847656e-08,
+   "spec_is_self": true,
+   "spec_episode": 2,
+   "n": 3,
+   "count": 0,
+   "terms": {
+    "count_ok": false,
+    "home_ok": true,
+    "pepper_left": false,
+    "pepper_upright": true
+   }
+  },
+  {
+   "episode": "ep_00003",
+   "task_id": "pour_pepper_red_3",
+   "seed": 5003,
+   "success": false,
+   "api_calls": 0,
+   "demo_api_calls": 16,
+   "aborted": "max depth 8 exceeded",
+   "invalid_calls": 0,
+   "sim_steps": 0,
+   "frame0_err": 2.9802322387695312e-08,
+   "spec_is_self": true,
+   "spec_episode": 3,
+   "n": 3,
+   "count": 0,
+   "terms": {
+    "count_ok": false,
+    "home_ok": true,
+    "pepper_left": false,
+    "pepper_upright": true
+   }
+  },
+  {
+   "episode": "ep_00004",
+   "task_id": "pour_pepper_red_2",
+   "seed": 5004,
+   "success": false,
+   "api_calls": 0,
+   "demo_api_calls": 14,
+   "aborted": "max depth 8 exceeded",
+   "invalid_calls": 0,
+   "sim_steps": 0,
+   "frame0_err": 1.4901161193847656e-08,
+   "spec_is_self": true,
+   "spec_episode": 4,
+   "n": 2,
+   "count": 0,
+   "terms": {
+    "count_ok": false,
+    "home_ok": true,
+    "pepper_left": false,
+    "pepper_upright": true
+   }
+  },
+  {
+   "episode": "ep_00005",
+   "task_id": "pour_pepper_red_2",
+   "seed": 5005,
+   "success": false,
+   "api_calls": 0,
+   "demo_api_calls": 14,
+   "aborted": "max depth 8 exceeded",
+   "invalid_calls": 0,
+   "sim_steps": 0,
+   "frame0_err": 1.4901161193847656e-08,
+   "spec_is_self": true,
+   "spec_episode": 5,
+   "n": 2,
+   "count": 0,
+   "terms": {
+    "count_ok": false,
+    "home_ok": true,
+    "pepper_left": false,
+    "pepper_upright": true
+   }
+  },
+  {
+   "episode": "ep_00006",
+   "task_id": "pour_pepper_red_1",
+   "seed": 5006,
+   "success": false,
+   "api_calls": 0,
+   "demo_api_calls": 12,
+   "aborted": "max depth 8 exceeded",
+   "invalid_calls": 0,
+   "sim_steps": 0,
+   "frame0_err": 1.4901161193847656e-08,
+   "spec_is_self": true,
+   "spec_episode": 6,
+   "n": 1,
+   "count": 0,
+   "terms": {
+    "count_ok": false,
+    "home_ok": true,
+    "pepper_left": false,
+    "pepper_upright": true
+   }
+  },
+  {
+   "episode": "ep_00007",
+   "task_id": "pour_pepper_red_1",
+   "seed": 5007,
+   "success": false,
+   "api_calls": 0,
+   "demo_api_calls": 12,
+   "aborted": "max depth 8 exceeded",
+   "invalid_calls": 0,
+   "sim_steps": 0,
+   "frame0_err": 1.4901161193847656e-08,
+   "spec_is_self": true,
+   "spec_episode": 7,
+   "n": 1,
+   "count": 0,
+   "terms": {
+    "count_ok": false,
+    "home_ok": true,
+    "pepper_left": false,
+    "pepper_upright": true
+   }
+  },
+  {
+   "episode": "ep_00008",
+   "task_id": "pour_pepper_red_3",
+   "seed": 5008,
+   "success": false,
+   "api_calls": 0,
+   "demo_api_calls": 16,
+   "aborted": "max depth 8 exceeded",
+   "invalid_calls": 0,
+   "sim_steps": 0,
+   "frame0_err": 1.4901161193847656e-08,
+   "spec_is_self": true,
+   "spec_episode": 8,
+   "n": 3,
+   "count": 0,
+   "terms": {
+    "count_ok": false,
+    "home_ok": true,
+    "pepper_left": false,
+    "pepper_upright": true
+   }
+  },
+  {
+   "episode": "ep_00009",
+   "task_id": "pour_pepper_red_3",
+   "seed": 5009,
+   "success": false,
+   "api_calls": 0,
+   "demo_api_calls": 16,
+   "aborted": "max depth 8 exceeded",
+   "invalid_calls": 0,
+   "sim_steps": 0,
+   "frame0_err": 1.4901161193847656e-08,
+   "spec_is_self": true,
+   "spec_episode": 9,
+   "n": 3,
+   "count": 0,
+   "terms": {
+    "count_ok": false,
+    "home_ok": true,
+    "pepper_left": true,
+    "pepper_upright": true
+   }
+  }
+ ]
+}

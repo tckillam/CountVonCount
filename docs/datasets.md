@@ -89,14 +89,47 @@ new demos go to separate `*_spec.h5` files.
 generator seeded with `--seed0`, then episodes run with seeds `seed0, seed0+1, …`, one per attempt
 (failed attempts retry the same task). Single-process runs (50 train episodes per task; small
 enough to never need splitting). The published val files were collected with `--variants` (2 demos
-per OOD variant, `--seed0 5000`); our regenerated val set used `--demos 10 --seed0 5000` — same
-variant distribution, different episode order (see Verification). Recollected with 512² frames in
-the adopted format (`docs/datasets.md`, section B).
+per OOD variant, `--seed0 5000`); the CVC variants are derived from these published traces (see
+"CVC dataset variants" below).
 
 **New collections**: `--seed-scheme task_block` (`datasets/seeding.py`) gives each task a disjoint
 block of 1000 seeds (`seed0 + task_index × 1000 + attempt`), making runs split-independent. The
 default stays `counter` so every command above still reproduces the current files exactly
 (`tests/test_seeding.py`); each file records its scheme in the `seed_scheme` attr.
+
+## CVC dataset variants — derived from the published traces (1:1 with NTP)
+
+CVC datasets are not collected independently: they are **built from the published NTP baseline
+traces** (HF `CSC2626/ntp`), so both models train on the same episodes. The published traces are
+state-only; the CVC pipeline adds the frames the memory needs and encodes them as delta tokens:
+
+1. **Render frames per episode** (`tools/render_tokens.py`). Frames are re-created on the stored
+   timeline — one episode's frames in RAM at a time, never a full image-bearing trace (an image
+   trace decompresses to ~65 GB; peak usage here is ~250 MB):
+   - **Counting tasks**: replay the episode's logged `action` rows through the collector env.
+     Verified per task: frame 0 byte-exact, `obj_pos` within 0.03–3 mm over the episode.
+   - **NTP task kinds** (stacking, sorting, cleanup): open-loop action replay drifts through
+     contacts (up to 25–40 cm by episode end), so frames come from **seed regeneration** with the
+     published recipes instead — the re-run expert corrects closed-loop and reproduces the stored
+     states to machine float noise (stacking: worst 8 µm, `tools/compare_datasets.py`).
+2. **Tokenize every candidate lag in the same pass.** The pair sets are exactly the memory's
+   training-time queries (`record_pairs`, identical machinery to `tools/compute_delta_tokens.py`);
+   a ring buffer per lag covers the rolling pairs, and the frames are discarded after the pass.
+3. **Probe the lag** (`tools/count_probe.py`) on the traces + per-lag caches. Defined for the
+   counting tasks only (hysteresis-counter ground truth); stacking/sorting/cleanup have no count
+   signal and keep the default lag 15.
+4. **Build** (`tools/make_cvc_dataset.py --traces <published files> --cache <per-lag cache>
+   --lag <chosen>`): `cvc_v1` files with the baseline's states/events byte-identical plus the
+   chosen lag's tokens. Stacking additionally embeds the merged call tree (`--merge-moves`).
+5. **Verify, then publish** to HF `CSC2626/cvc`: pair-set identity against previously published
+   caches, cache-miss-free training replay, frame-0 exactness, and the `--replay` adapter check.
+
+The per-lag token caches (`render_tokens/{task}.h5`, `delta_tokens_v1` format, one file per task
+covering all its splits) are **retained locally on RS1** (`/mnt/data/ramy/cvc/render_tokens/`) and
+never discarded: the published dataset embeds only the chosen lag's tokens, but the caches hold
+every candidate lag computed (counting: 15/20/25/30; NTP kinds: 15/25) and can serve future
+experiments (alternate lags, new probes, offline analyses) without re-rendering. They are not
+published (multi-GB growth per extra lag); regenerate on demand instead.
 
 ## Verification
 
@@ -117,5 +150,18 @@ default stays `counter` so every command above still reproduces the current file
 
 | repo | files |
 |---|---|
-| HF `CSC2626/ntp` | `stack/sort/cleanup_{train,test}.h5`, `button/bowl/pepper_{train,val}.h5`, plus `*_spec.h5` pair=task demo files (~259 MB + specs) |
-| HF `CSC2626/cvc` | `stack_{train,test}.h5` (lag 15), `button/bowl/pepper_{train,val}.h5` (lags 25/15/25, probed), ~360 MB total |
+| HF `CSC2626/ntp` (dataset) | `stack/sort/cleanup_{train,test}.h5`, `button/bowl/pepper_{train,val}.h5`, plus `*_spec.h5` pair=task demo files (~420 MB total) |
+| HF `CSC2626/ntp` (model) | `checkpoints/*.pt` — the baseline's final checkpoints |
+| HF `CSC2626/cvc` (dataset) | 12 files, two per task: `stack_{train,test}.h5` (lag 15, merged trees), `sort_{train,test}.h5` (lag 15, merged), `cleanup_{train,test}.h5` (lag 15, merged), `button/bowl/pepper_{train,val}.h5` (lag 25) |
+| HF `CSC2626/cvc` (model) | `checkpoints/{task}_cvc_r{1,2}.pt` — 12 CVC checkpoints (two seeds per task) |
+
+Provenance of the CVC datasets (1:1 with the baseline's episodes, see "CVC dataset variants"):
+- **counting** — built from the published traces; frames re-rendered by replaying the logged
+  actions (verified frame-0 exact, ≤3 mm); states byte-1:1 with the baseline.
+- **cleanup** — built from the published traces; frames from seed regeneration; per-episode seeds
+  matched the baseline exactly, states float-close (median 0.000 mm).
+- **stacking, sorting** — built from our regenerated traces: the experts' failure-rate chaos shifts
+  per-episode seed assignment on a minority of episodes, so per-episode 1:1 is impossible across
+  machines (stacking piece 6 burn-shifted by one failure; sorting structural 47–123/125 with seeds
+  matching where compared). Distribution-1:1 was validated structurally against the published
+  files; the datasets are self-consistent with their tokens.
