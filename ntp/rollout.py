@@ -58,6 +58,7 @@ class SimRobot:
 
     def __init__(self, env, prims, kind: str, n_objects: int, merged: bool = False, capture: bool = False):
         self.env, self.p, self.kind = env, prims, kind
+        self.record_frames: list | None = None   # --record: every control-step frame of an episode
         self.merged = merged and kind in NTP_KINDS
         self.counting = kind not in NTP_KINDS
         self.slots = list(prims.obj_keys)
@@ -72,6 +73,8 @@ class SimRobot:
     def _on_step(self, obs=None, action=None):
         """Per-control-step capture during every primitive call (executor replays it into the memory)."""
         obs = self.p.obs
+        if self.record_frames is not None and "agentview_image" in obs:
+            self.record_frames.append(np.asarray(obs["agentview_image"][::-1], np.uint8))
         eef = np.asarray(obs["robot0_eef_pos"], np.float32)
         pos = np.zeros((self.n_objects, 3), np.float32)
         valid = np.zeros(self.n_objects, bool)
@@ -84,6 +87,7 @@ class SimRobot:
             self._buf_frames.append(np.asarray(obs["agentview_image"][::-1], np.uint8))
 
     def reset_state(self):
+        self.record_frames = [] if self.record_frames is not None else None
         self.last_obj: str | None = None       # target of the last move_to
         self.released_at: str | None = None    # where the gripper last opened
         self.last_mode: str | None = None
@@ -247,7 +251,8 @@ def demo_api_calls(ep: Episode, programs) -> list[tuple[str, dict]]:
 def evaluate(ckpt: str, data: str, max_episodes: int | None = None, replay: bool = False, render: bool = False,
              eop_threshold: float = 0.5, api_budget: float = 2.0, out: str | None = None, verbose: bool = True,
              memory: str = "none", lag: int = 15,
-             pair: str | None = None, spec_data: list[str] | None = None):
+             pair: str | None = None, spec_data: list[str] | None = None,
+             episodes_filter: str | None = None, record: str | None = None):
     import h5py
     from .train import load_checkpoint
 
@@ -271,9 +276,12 @@ def evaluate(ckpt: str, data: str, max_episodes: int | None = None, replay: bool
         raise SystemExit(f"{data}: expected one task kind, found {sorted(kinds)}")
     kind = kinds.pop()
     n = min(len(episodes), max_episodes or len(episodes))
+    flt = [int(x) for x in episodes_filter.split(",")] if episodes_filter else None
+    if flt and (bad := [x for x in flt if x < 0 or x >= n]):
+        raise SystemExit(f"--episode {bad}: valid indices are 0..{n - 1}")
 
     logging.getLogger("robosuite_logs").setLevel(logging.ERROR)
-    use_images = memory == "evomem"        # only the memory consumes pixels (live delta pairs)
+    use_images = memory == "evomem" or bool(record)   # the camera feeds the memory and --record
     env, p = make_sim(kind, task_file, render, meta[0]["spec"], use_images=use_images)
     robot = SimRobot(env, p, kind, n_objects, merged=merged, capture=use_images)
     p.on_step = robot._on_step if use_images else None   # per-step capture for the memory
@@ -296,9 +304,12 @@ def evaluate(ckpt: str, data: str, max_episodes: int | None = None, replay: bool
     results = []
     t0 = time.time()
     for i in range(n):
+        if flt is not None and i not in flt:
+            continue
         ep, m = episodes[i], meta[i]
         reset_episode(env, p, kind, m["spec"], m["seed"])
         robot.reset_state()
+        robot.record_frames = [] if record else None
         if memory == "evomem":
             from .evomem import StateEvolutionMemory, history_arg_ids
             arg_fn, _ = history_arg_ids(programs)
@@ -316,6 +327,19 @@ def evaluate(ckpt: str, data: str, max_episodes: int | None = None, replay: bool
             spec = sp[subsample_index(len(sp), stride)]
             res = executor.run(robot, spec)
             calls, aborted = res.api_calls, res.aborted
+        if record and robot.record_frames:
+            import cv2
+            path = (record if record.endswith(".mp4") and flt and len(flt) == 1
+                    else os.path.join(record if not record.endswith(".mp4") else os.path.dirname(record),
+                                      f"episode_{i:02d}.mp4"))
+            os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+            wr = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*"mp4v"), 20,
+                                 (robot.record_frames[0].shape[1], robot.record_frames[0].shape[0]))
+            for fr in robot.record_frames:
+                wr.write(cv2.cvtColor(fr, cv2.COLOR_RGB2BGR))
+            wr.release()
+            if verbose:
+                print(f"  recorded {len(robot.record_frames)} frames -> {path}", flush=True)
         ok = bool(env._check_success())
         r = dict(episode=keys[i], task_id=ep.task_id, seed=m["seed"], success=ok, api_calls=len(calls),
                  demo_api_calls=len(demo), aborted=aborted, invalid_calls=robot.invalid_calls,
@@ -367,20 +391,28 @@ def main(argv=None):
     ap.add_argument("--eop-threshold", type=float, default=0.5)
     ap.add_argument("--api-budget", type=float, default=2.0, help="max API calls, as a multiple of the demo's")
     ap.add_argument("--render", action="store_true", help="open the MuJoCo viewer")
-    ap.add_argument("--memory", choices=["none", "evomem"], default="none",
+    ap.add_argument("--memory", choices=["none", "evomem"], default=None,
                     help="evomem: drive the 33-slot memory with live DINOv3+DeltaTok deltas "
-                         "(needs a GPU; renders the agentview camera)")
-    ap.add_argument("--lag", type=int, default=15, help="delta-token lag (must match training)")
+                         "(needs a GPU; renders the agentview camera). default: as trained")
+    ap.add_argument("--lag", type=int, default=None,
+                    help="delta-token lag (default: the checkpoint's stored training lag)")
     ap.add_argument("--out", help="write per-episode results + summary as JSON")
+    ap.add_argument("--episode", help="comma-separated file-order indices to roll out (0-based), e.g. 3 or 0,4")
+    ap.add_argument("--record", help="save the rollout as mp4: a file path (single episode) or a directory")
     ap.add_argument("--pair", choices=["self", "task"], default=None,
                     help="task spec: the episode's own demo, or another demo of the same task (default: as trained)")
     ap.add_argument("--spec-data", nargs="+", help="extra demos to draw same-task specs from (e.g. X_test_spec.h5)")
     args = ap.parse_args(argv)
     if not args.render:
         os.environ.setdefault("MUJOCO_GL", "egl")
+    from .train import load_checkpoint
+    _, _, extra = load_checkpoint(args.ckpt)     # lag/memory default to the training values
+    memory = args.memory if args.memory is not None else str(extra.get("memory", "none"))
+    lag = args.lag if args.lag is not None else int(extra.get("lag", 15))
     evaluate(args.ckpt, args.data, args.max_episodes, args.replay, args.render, args.eop_threshold,
-             args.api_budget, args.out, memory=args.memory, lag=args.lag,
-             pair=args.pair, spec_data=args.spec_data)
+             args.api_budget, args.out, memory=memory, lag=lag,
+             pair=args.pair, spec_data=args.spec_data,
+             episodes_filter=args.episode, record=args.record)
 
 
 if __name__ == "__main__":

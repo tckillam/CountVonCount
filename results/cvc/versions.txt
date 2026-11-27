@@ -1,35 +1,7 @@
-# Frozen vision stack — exact revisions used by the smoke test (RS1, 2026-11-20)
+# Frozen vision stack — exact revisions used for training the final model checkpoint
 
 - DeltaTok repo (`tools/deltatok`, github.com/amazon-far/deltatok): `8cfafc97beda9649f5660536366a0da86821cfc4`
 - DeltaTok checkpoint (`weights/deltatok-kinetics/pytorch_model.bin`, Amazon-FAR/deltatok-kinetics): `bd33ddfef720c5171f5adc0ff0d60ee9ae774de9`
 - DINOv3 backbone (facebook/dinov3-vitb16-pretrain-lvd1689m, gated): `5931719e67bbdb9737e363e781fb0c67687896bc`
-- torch 2.10.0+cu128, transformers 5.0.0, decord 0.6.0 (venv, Python 3.12)
-- GPU: NVIDIA RTX A4000 (sm_86), driver 580.126.09
-- Local patches required: `torch._C._IncompatibleKeys` shim (removed in torch >= 2.6; see
-  `tools/smoke_test_deltatok.py:load_real`), decord installed although only still frames are used
-  (hard import of `datasets/base.py` in the deltatok package)
-
-# Block-stacking dataset — provenance (raw_trace_v1, 512x512 images ON; RS1, 2026-11-21)
-
-- Files: `/mnt/data/ramy/cvc/stack_{train_0..11,test}.h5` (not shared; regenerate from seeds).
-- Seed recipe (colleague's `docs/dataset_generation.md` on `ntp`@6bdb948): train piece k =
-  `collect_ntp.py --task stacking --split train --seed0 k*1000000` + the tasks of
-  `stack_split.json["train"][k::12]` passed as repeated `--task-id` (83-84 tasks per piece);
-  test = `--seed0 0 --max-tasks 50`. `np.random.seed(seed)` + `set_task(task_id)` reproduces an
-  episode exactly (seeds are a running counter; failed attempts burn one).
-- Collector code: `datasets/collect_ntp.py` as of merge `b1f53e5` (countvoncount = origin/ntp
-  6bdb948 merged; the later `--capture` commit cf92aa9 does not change `--capture all` behavior).
-- Format: raw_trace_v1, `image (T+1,512,512,3)` gzip-chunked per frame, `n_slots` 16
-  (8 cubes + 8 zero-padded slots), per-step `obj_pos/obj_valid/eef_pos/grip/action/prog_id`,
-  per-call `events/{name,args,parent,depth,start,end,ok,prog_id}`. State arrays are identical to
-  the colleague's `--no-images` recipe (images are an add-on; baseline-NTP reproduction is
-  unaffected).
-- Integrity + determinism verification: `tools/verify_dataset.py` (deep read of every episode's
-  state/action/event arrays, spot image chunks, seed bookkeeping, split coverage) and
-  `tools/verify_replay.py` (replays logged actions in a freshly seeded env; matches stored states
-  to < 1e-6). Verified episodes: train_0 (seeds 2..122), test (0..68), plus spot checks on
-  train_1/train_10 reruns.
-- Collection interruptions: the 12-way parallel sweep was hit by the OOM killer on RS1 (31 GB
-  RAM). Affected pieces (train_0, train_1, train_4, train_10, test) were deleted and re-collected
-  from the same seeds; by the determinism property above the re-runs equal what a clean
-  uninterrupted sweep would have produced.
+- torch 2.10.0+cu128, transformers 5.0.0 (venv, Python 3.12); GPU RTX A4000, driver 580.126.09
+- Requires the `torch._C._IncompatibleKeys` shim (see `tools/smoke_test_deltatok.py:load_real`)

@@ -109,10 +109,14 @@ class TrainConfig:
     device: str = "cuda" if torch.cuda.is_available() else "cpu"
     seed: int = 0
     log_every: int = 1
+    context_dropout: float = 0.0      # per-sample prob of zeroing the whole 33-slot context
+    history_dropout: float = 0.0      # per-sample prob of zeroing the 16 program-history slots
+    clip_grad: float = 1.0            # gradient-norm clip (0 disables); guards late loss spikes
 
 
 def train(model: NTP, programs: ProgramSet, train_ds: NTPDataset, cfg: TrainConfig,
-          val_ds: NTPDataset | None = None, log=print) -> list[dict]:
+          val_ds: NTPDataset | None = None, log=print,
+          best_path: str | None = None, ckpt_extra: dict | None = None) -> list[dict]:
     torch.manual_seed(cfg.seed)
     if cfg.fit_normalization:
         model.set_normalization(torch.cat(train_ds.frames))
@@ -121,6 +125,7 @@ def train(model: NTP, programs: ProgramSet, train_ds: NTPDataset, cfg: TrainConf
     prog_of = np.array([s.program for s in train_ds.samples])
     err = np.ones(len(programs))         # running loss per input program
     history = []
+    best = [float("inf")]                # best val total loss (for best-val checkpointing)
     for epoch in range(cfg.epochs):
         model.train()
         if cfg.curriculum:
@@ -133,11 +138,21 @@ def train(model: NTP, programs: ProgramSet, train_ds: NTPDataset, cfg: TrainConf
         prog_loss, prog_cnt = np.zeros(len(programs)), np.zeros(len(programs))
         for batch in dl:
             batch = {k: v.to(cfg.device) for k, v in batch.items()}
+            if model.context_encoder is not None and (cfg.context_dropout or cfg.history_dropout):
+                ctx = batch["context"]
+                if cfg.context_dropout:      # zero the whole context (fallback path stays trained)
+                    drop = torch.rand(ctx.shape[0], device=ctx.device) < cfg.context_dropout
+                    ctx[drop] = 0.0
+                if cfg.history_dropout:      # zero the 16 program-history slots (17..32)
+                    drop = torch.rand(ctx.shape[0], device=ctx.device) < cfg.history_dropout
+                    ctx[drop, 17:33] = 0.0
             out = model(batch["program"], batch["spec"], batch["spec_mask"], batch["state"],
                         batch["context"] if model.context_encoder is not None else None)
             loss, per, m = compute_losses(out, batch, programs)
             opt.zero_grad()
             loss.backward()
+            if cfg.clip_grad:
+                torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.clip_grad)
             opt.step()
             np.add.at(prog_loss, batch["program"].cpu().numpy(), per.cpu().numpy())
             np.add.at(prog_cnt, batch["program"].cpu().numpy(), 1)
@@ -148,6 +163,14 @@ def train(model: NTP, programs: ProgramSet, train_ds: NTPDataset, cfg: TrainConf
         rec = {"epoch": epoch, **{f"train/{k}": v for k, v in _finish(agg).items()}}
         if val_ds is not None:
             rec.update({f"val/{k}": v for k, v in evaluate(model, programs, val_ds, cfg).items()})
+            if best_path is not None:
+                val_loss = sum(v for k, v in rec.items() if k.startswith("val/loss"))
+                if val_loss < best[0]:
+                    best[0] = val_loss
+                    save_checkpoint(best_path, model, programs,
+                                    {**(ckpt_extra or {}), "best_epoch": epoch,
+                                     "best_val_loss": val_loss})
+                    log(f"best val loss {val_loss:.4f} (epoch {epoch}) -> {best_path}")
         history.append(rec)
         if log and (epoch % cfg.log_every == 0 or epoch == cfg.epochs - 1):
             log(" ".join(f"{k}={v:.4f}" if isinstance(v, float) else f"{k}={v}" for k, v in rec.items()))
@@ -238,6 +261,12 @@ def main(argv=None):
     ap.add_argument("--hidden", type=int, default=128)
     ap.add_argument("--device", default=TrainConfig.device)
     ap.add_argument("--seed", type=int, default=0, help="torch seed (init, batch order)")
+    ap.add_argument("--context-dropout", type=float, default=0.0,
+                    help="per-sample prob of zeroing the whole memory context (recipe-v2 shortcut fix)")
+    ap.add_argument("--history-dropout", type=float, default=0.0,
+                    help="per-sample prob of zeroing the 16 program-history slots")
+    ap.add_argument("--clip-grad", type=float, default=1.0,
+                    help="gradient-norm clip; 0 disables")
     ap.add_argument("--merge-moves", choices=["auto", "on", "off"], default="auto",
                     help="fold consecutive same-object moves (ntp.data.merge_moves); auto = on for the NTP tasks")
     args = ap.parse_args(argv)
@@ -331,10 +360,16 @@ def main(argv=None):
             np.concatenate([ep.states.reshape(-1, 3 * len(obj_names))
                             for ep in episodes if ep.states is not None]))
     cfg = TrainConfig(epochs=args.epochs, batch_size=args.batch_size, lr=args.lr,
-                      curriculum=not args.no_curriculum, device=args.device, seed=args.seed)
-    hist = train(model, programs, train_ds, cfg, val_ds)
-    save_checkpoint(args.out, model.cpu(), programs, {"spec_stride": args.spec_stride, "merge_moves": merged, "pair": args.pair,
-                                                     "seed": args.seed, "history": hist})
+                      curriculum=not args.no_curriculum, device=args.device, seed=args.seed,
+                      context_dropout=args.context_dropout, history_dropout=args.history_dropout,
+                      clip_grad=args.clip_grad or 0.0)
+    ckpt_extra = {"spec_stride": args.spec_stride, "merge_moves": merged, "pair": args.pair,
+                  "seed": args.seed, "lag": args.lag, "memory": args.memory,
+                  "context_dropout": args.context_dropout, "history_dropout": args.history_dropout}
+    hist = train(model, programs, train_ds, cfg, val_ds,
+                 best_path=f"{args.out}.best" if val_ds is not None else None,
+                 ckpt_extra=ckpt_extra)
+    save_checkpoint(args.out, model.cpu(), programs, {**ckpt_extra, "history": hist})
     print(f"saved {args.out}")
     print(json.dumps(hist[-1], indent=1))
 

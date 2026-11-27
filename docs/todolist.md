@@ -52,8 +52,8 @@
   Sorting/cleanup OOD would need design first.
 - [ ] **Adversarial condition** (paper §VII-A): eval-time disturbance hook (random force on the
   towers, p=25%, after each stack), compare recovery NTP vs CVC — no new data needed.
-- [ ] **Baseline NTP on the new datasets**: eval his HF checkpoints on the cvc_v2 files for a
-  strict same-data NTP-vs-CVC comparison (current CVC numbers pair against his old-data results).
+- [ ] **Baseline NTP on the new datasets**: eval ntp HF checkpoints on the cvc_v2 files for a
+  strict same-data NTP-vs-CVC comparison.
 - [ ] **Investigate sorting CVC underperformance**: 12/21% vs the baseline's ~84% — both replicas
   agree it is bad (long-horizon + high expert-failure-rate task; lag, curriculum and merged-tree
   interaction are candidate causes).
