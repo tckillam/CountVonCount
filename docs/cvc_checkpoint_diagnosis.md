@@ -1,6 +1,9 @@
 # CVC checkpoint diagnosis (2026-11-26)
 
-Why the final CVC models (`results/final_results.md`) fall behind the NTP baseline on sorting,
+Scope: the wave-1 checkpoints (50-episode datasets). Corrected 200-episode scale-up results are in
+`results/latest_results.md`; the shortcut finding below motivates `docs/ablation_plan.md`.
+
+Why the wave-1 CVC models (`results/cvc/history/401c484/results.md`) fall behind the NTP baseline on sorting,
 stacking and pepper. Everything here is **inference only**: no model was retrained and no code changed.
 
 - Checkpoints: HF model repo `CSC2626/cvc` (`checkpoints/*_cvc_r{1,2}.pt`).
@@ -168,7 +171,7 @@ That matches the closed-loop failures: most episodes stop or run out of budget w
 ## Smaller findings
 
 - **Bowl lag.** The probe in `docs/training_and_eval.md` chose lag 15 for bowl, but the `CSC2626/cvc` model README
-  and `results/final_results.md` say 25 for all counting tasks. The lag is not stored in the checkpoint
+  and the wave-1 results table say 25 for all counting tasks. The lag is not stored in the checkpoint
   (`extra` has `spec_stride`, `merge_moves`, `pair`, `seed`, `history`) and not in the eval summary. Nothing
   verifies that training and eval used the same value.
 - **Delta tokens are not normalised.** `SlotProjection.set_normalization` is only called with states, so

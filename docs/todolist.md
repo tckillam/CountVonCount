@@ -43,24 +43,27 @@
 - [x] **Probe the delta-token lag for counting**: done (button 25, bowl 25, pepper 25 — probed on the
   1:1 data). **Policy: no re-probing for new collections** — the lag tracks the repetition-cycle
   length (task dynamics), so OOD variants tokenize at the fixed lags.
-- [x] **`pair=self` evaluation** for all 12 CVC models (counting, stacking, sorting, cleanup; two
-  seeds each — `results/cvc/evals2_*.json`, summary in `results/final_results.md`).
+- [x] **`pair=self` evaluation** for the 12 wave-1 CVC models (`results/cvc/history/401c484/`) and
+  the 12 scale-up models (`results/cvc/latest/evals3_*.json`); summaries in `results/latest_results.md`.
 - [ ] **`pair=task` evaluation** for all the tasks with CVC models (no new collection needed —
   spec demos are on HF / in the train files).
-- [ ] **OOD-variant collection for counting**: variants 76–80 / 66–70 / 56–60 (n = 2, 4, 5 and
-  untrained colors — the true unseen-count test; ~10 eps per task, tokenized at the fixed lags).
-  Sorting/cleanup OOD would need design first.
+- [x] **OOD-variant collection for counting**: variants 76–80 / 66–70 / 56–60 collected (10 eps
+  per task) and evaluated; unseen counts n = 2/4/5 are a ceiling for both architectures
+  (`results/latest_results.md`). Sorting/cleanup OOD would need design first.
 - [ ] **Adversarial condition** (paper §VII-A): eval-time disturbance hook (random force on the
   towers, p=25%, after each stack), compare recovery NTP vs CVC — no new data needed.
-- [ ] **Baseline NTP on the new datasets**: eval ntp HF checkpoints on the cvc_v2 files for a
-  strict same-data NTP-vs-CVC comparison.
+- [x] **Baseline NTP on the new datasets**: NTP ×2 retrained on the identical 200-episode counting
+  data; strict same-data comparison in `results/latest_results.md`.
 - [ ] **Investigate sorting CVC underperformance**: 12/21% vs the baseline's ~84% — both replicas
-  agree it is bad (long-horizon + high expert-failure-rate task; lag, curriculum and merged-tree
-  interaction are candidate causes).
-- [ ] **Counting scale-up**: 50 episodes/task is small; pepper is the weakest task (0/40% on the
-  1:1 data). Lever: more demos per task (`--demos-per-task`).
+  agree it is bad; see `docs/ablation_plan.md` (E1/E3).
+- [x] **Counting scale-up**: 200 train / 50 ID-val / 10 OOD episodes per task; NTP and CVC ×2 seeds
+  trained with `.best` checkpoints. CVC wins on ID counting (button n=3: 30/30 vs NTP 0/30);
+  pepper and OOD remain weak.
+- [ ] **Ablation study** (`docs/ablation_plan.md`): E1 no-dropout control, E2 best-vs-final, E3
+  `tools/diagnose_cvc.py` shortcut test on scale-up models, E4 component ↔ counting, then lag /
+  pairing / adversarial axes. Start after the E1 verdict.
 - [x] **Finalize docs + HF READMEs**: dataset/model repo READMEs, provenance matrix, results
-  tables (`docs/training_and_eval.md`, `results/final_results.md`), commit the docs batch +
+  tables (`docs/training_and_eval.md`, `results/latest_results.md`), commit the docs batch +
   `tools/render_tokens.py`.
 - [ ] **Team coordination**: `datasets` tip `1c22f4c` is not merged into `ntp` (small conflicts in
   `collect_memory.py` / `ntp_samples.py` — whoever merges resolves); flag that the executor

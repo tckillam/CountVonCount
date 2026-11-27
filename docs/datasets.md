@@ -152,12 +152,15 @@ published (multi-GB growth per extra lag); regenerate on demand instead.
 |---|---|
 | HF `CSC2626/ntp` (dataset) | `stack/sort/cleanup_{train,test}.h5`, `button/bowl/pepper_{train,val}.h5`, plus `*_spec.h5` pair=task demo files (~420 MB total) |
 | HF `CSC2626/ntp` (model) | `checkpoints/*.pt` — the baseline's final checkpoints |
-| HF `CSC2626/cvc` (dataset) | 12 files, two per task: `stack_{train,test}.h5` (lag 15, merged trees), `sort_{train,test}.h5` (lag 15, merged), `cleanup_{train,test}.h5` (lag 15, merged), `button/bowl/pepper_{train,val}.h5` (lag 25) |
-| HF `CSC2626/cvc` (model) | `checkpoints/{task}_cvc_r{1,2}.pt` — 12 CVC checkpoints (two seeds per task) |
+| HF `CSC2626/cvc` (dataset) | 12 files, two per task: `stack_{train,test}.h5` (lag 15, merged trees), `sort_{train,test}.h5` (lag 15, merged), `cleanup_{train,test}.h5` (lag 15, merged), `button/bowl/pepper_{train,val}.h5` (lag 25); plus `scaleup/{button,bowl,pepper}_{train200,val50,ood}.h5` (200-ep counting scale-up, lag 25) and `results/latest/evals3_*.json` |
+| HF `CSC2626/cvc` (model) | `checkpoints/{task}_cvc_r{1,2}.pt` — 12 CVC checkpoints (two seeds per task); plus `checkpoints/scaleup/{task}_{cvc,ntp}_r{1,2}.pt` — the 12 best-validation scale-up checkpoints |
 
 Provenance of the CVC datasets (1:1 with the baseline's episodes, see "CVC dataset variants"):
 - **counting** — built from the published traces; frames re-rendered by replaying the logged
-  actions (verified frame-0 exact, ≤3 mm); states byte-1:1 with the baseline.
+  actions (verified frame-0 exact, ≤3 mm); states byte-1:1 with the baseline. The scale-up sets
+  (`scaleup/`) are fresh collections: 200 train episodes from the ID distribution, 50 ID-val
+  episodes (the 5 ID variants × 10 demos), and 10 OOD episodes (the 5 OOD variants × 2 demos,
+  counts n = 2/4/5 and untrained colours); all tokenized at the fixed lag 25.
 - **cleanup** — built from the published traces; frames from seed regeneration; per-episode seeds
   matched the baseline exactly, states float-close (median 0.000 mm).
 - **stacking, sorting** — built from our regenerated traces: the experts' failure-rate chaos shifts

@@ -111,17 +111,23 @@ def main():
 
     with h5py.File(out, "a") as cache:
         done = set()                                       # resume: keep only fully readable groups
-        for k in list(cache.keys()):
-            try:
-                g = cache[k]
-                for lag in lags:
-                    if f"tokens_l{lag}" in g:
+        for stem in list(cache.keys()):
+            if stem == "keys":
+                continue
+            for ep in list(cache[stem].keys()):
+                k = f"{stem}/{ep}"
+                try:
+                    g = cache[k]
+                    if not all(f"tokens_l{lag}" in g for lag in lags):
+                        raise KeyError("missing a lag")
+                    for lag in lags:
                         _ = g[f"tokens_l{lag}"][0]
-                done.add(k)
-            except Exception:
-                print(f"dropping partial cache group {k}", flush=True)
-                del cache[k]
-        keys = []
+                    done.add(k)
+                except Exception:
+                    print(f"dropping partial cache group {k}", flush=True)
+                    del cache[k]
+        keys = [k.decode() if isinstance(k, bytes) else str(k)
+                for k in (cache["keys"][()] if "keys" in cache else [])]
         for path in files:
             stem = os.path.splitext(os.path.basename(path))[0]
             t0 = time.perf_counter()
@@ -141,7 +147,8 @@ def main():
                 n_pairs = 0
                 for ei, ep in enumerate(episodes):
                     key = f"{stem}/{ep_names[ei]}"
-                    keys.append(key)
+                    if key not in keys:
+                        keys.append(key)
                     if key in done:
                         continue
                     try:

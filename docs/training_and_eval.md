@@ -240,11 +240,26 @@ Reading the numbers:
   (`tools/count_probe.py`): button 25 (93.7% vs 90.1% at 15), bowl 15 (89.0%), pepper 25 (96.4%,
   statistically tied with 15). See "Delta-token lag choice".
 
-### Final results — 1:1 datasets (2026-11-26)
+### Latest results — counting scale-up (2026-11-27)
+
+200 training episodes per task, best-validation checkpoints, `pair=self`, two seeds per model,
+CVC trained with recipe-v2 dropout and NTP on the identical data. Full table and notes:
+`results/latest_results.md` (raw records: `results/cvc/latest/evals3_*.json`).
+
+| Task (lag) | NTP r1 / r2 (ID) | CVC r1 / r2 (ID) | NTP r1 / r2 (OOD) | CVC r1 / r2 (OOD) |
+|---|---|---|---|---|
+| Button (25) | 40% / 40% (n=3: **0/30**) | **100% / 100%** (n=3: **30/30**) | 0% / 0% | 0% / 0% |
+| Bowl (25) | 58% / 68% | **86% / 100%** | 30% / 40% | 0% / 0% |
+| Pepper (25) | 50% / **92%** | 56% / 72% | 20% / **60%** | 40% / 40% |
+
+The thesis result holds on ID counting; OOD unseen counts are a ceiling for both architectures.
+Pepper and the sorting task remain open problems (`docs/ablation_plan.md`).
+
+### Previous round — 1:1 datasets (wave 1, 2026-11-26)
 
 All twelve CVC models retrained on the 1:1 datasets (built from the baseline's episodes,
 `docs/datasets.md`) and evaluated `pair=self` (two seeds each). Full table:
-`results/final_results.md`.
+`results/cvc/history/401c484/results.md`.
 
 | Task (lag) | CVC r1 / r2 | Baseline pair=self |
 |---|---|---|
@@ -270,7 +285,8 @@ high-failure-rate task.
 
 NTP reproduced on regenerated data + merged moves: **90%** (45/50), 0 aborted.
 
-Rollout results are tracked in git: `results/ntp/final/` holds the final NTP runs
-(`rollout_{task}.json` = pair=self, `rollout_{task}_ptask.json` = pair=task, `_s1`/`_s2` = sorting
-seeds), `results/ntp/history/` the older runs (original, zero-step-fix, failed sorting pair=task),
-`results/ntp/run_logs/` the job logs; our CVC runs are in `results/cvc/`.
+Results are tracked in git under `latest/` (current outputs) and `history/<commit>/` (superseded
+generations, named by the code state when the evals were produced; see `results/README.md`):
+`results/ntp/latest/` holds the baseline's published runs (`rollout_{task}.json` = pair=self,
+`rollout_{task}_ptask.json` = pair=task, `_s1`/`_s2` = sorting seeds), `results/cvc/latest/` the
+current scale-up evals.

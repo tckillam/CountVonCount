@@ -18,7 +18,7 @@ from typing import Callable
 
 REPO = "/home/ramy/marcb/CountVonCount"
 W = "/mnt/data/ramy/cvc/counting200"
-D = "/mnt/data/ramy/cvc/cvc_v3"
+D = "/mnt/data/ramy/cvc/counting200/cvc_v3"
 CK = "/mnt/data/ramy/cvc/checkpoints_v3"
 OUT = "/mnt/data/ramy/cvc"
 LOGS = "/mnt/data/ramy/cvc/counting200_logs"
@@ -26,6 +26,10 @@ STATUS = "/mnt/data/ramy/cvc"
 TFULL = {"button": "press_button", "bowl": "lift_bowl", "pepper": "pour_pepper"}
 LAG = 25                      # the probed counting lag; policy: fixed, no re-probing
 DROPOUT = ("--context-dropout", "0.15", "--history-dropout", "0.15")
+
+
+PLAN_KEY = "plan"
+TASK_KEY = "task"
 
 
 def eps(path: str) -> int:
@@ -49,9 +53,11 @@ class Stage:
     target: str
 
     def run_with_retries(self, log, status) -> None:
+        global SH_LOG
         attempt, backoff = 0, 60
         while not self.done():
             attempt += 1
+            SH_LOG = f"{LOGS}/stage_{status[str(112)] if False else status[PLAN_KEY]}_{status[TASK_KEY]}_{self.name}.log"
             status["stage"] = self.name
             status["attempts"][self.name] = attempt
             status["updated"] = time.strftime("%F %T")
@@ -106,13 +112,18 @@ class Pipeline:
         print(json.dumps(json.load(open(self.status["path"])), indent=1))
 
 
+SH_LOG = None   # set per stage: stage output lands here instead of /dev/null
+
+
 def sh(cmd: list[str]) -> None:
     env = dict(os.environ, HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1",
                HF_HOME=f"{REPO}/hf_cache")
     env.pop("HF_TOKEN", None)
-    r = subprocess.run(cmd, cwd=REPO, env=env)
+    out = open(SH_LOG, "a") if SH_LOG else None
+    r = subprocess.run(cmd, cwd=REPO, env=env, stdout=out,
+                       stderr=subprocess.STDOUT if out else None)
     if r.returncode != 0:
-        raise RuntimeError(f"command exited {r.returncode}: {' '.join(cmd[:6])}...")
+        raise RuntimeError(f"command exited {r.returncode}: {' '.join(cmd[:6])}... (see {SH_LOG})")
 
 
 # --------------------------------------------------------------------------------------------
@@ -123,6 +134,7 @@ def plan_counting_scaleup(task: str, ood: str, val_ids: str) -> list[Stage]:
     tf = TFULL[task]
     py = f"{REPO}/.venv/bin/python"
     files = {k: f"{W}/{task}_{k}.h5" for k in ("train200", "val50", "ood")}
+    eval_files = {k: f"{D}/{task}_{k}.h5" for k in ("val50", "ood")}
     cmds = {
         "collect_train200": [py, "datasets/collect_memory.py", "--task", tf, "--demos", "200",
                              "--seed0", "0", "--out", files["train200"]],
@@ -145,7 +157,8 @@ def plan_counting_scaleup(task: str, ood: str, val_ids: str) -> list[Stage]:
                                  "--pattern", f"{task}_{k}.h5", "--lag", str(LAG), "--out", o]),
                             "tokens for every episode"))
     stages.append(Stage("rebuild_keys", lambda: _keys_ok(f"{D}/{task}_tokens.h5"),
-                        lambda: sh([py, "-c", _KEYS_FIX.format(cache=f"{D}/{task}_tokens.h5")])))
+                        lambda: sh([py, "-c", _KEYS_FIX.format(cache=f"{D}/{task}_tokens.h5")]),
+                        "keys index matches token groups"))
     for key in ("train200", "val50", "ood"):
         name = f"build_{key}"
         out = f"{D}/{task}_{key}.h5"
@@ -181,16 +194,16 @@ def plan_counting_scaleup(task: str, ood: str, val_ids: str) -> list[Stage]:
             o = f"{OUT}/evals3_{task}_cvc_r{r}_{split}.json"
             stages.append(Stage(name, lambda o=o: exists(o),
                                 lambda o=o, r=r, s=split: sh(
-                                    [py, "-m", "ntp.rollout", "--ckpt", f"{CK}/{task}_cvc_r{r}.pt",
-                                     "--data", files[split], "--memory", "evomem", "--lag", str(LAG),
+                                    [py, "-m", "ntp.rollout", "--ckpt", f"{CK}/{task}_cvc_r{r}.pt.best",
+                                     "--data", f"{D}/{task}_{s}.h5", "--memory", "evomem", "--lag", str(LAG),
                                      "--out", o]),
                                 o))
             name = f"eval_ntp_r{r}_{split}"
             o = f"{OUT}/evals3_{task}_ntp_r{r}_{split}.json"
             stages.append(Stage(name, lambda o=o: exists(o),
                                 lambda o=o, r=r, s=split: sh(
-                                    [py, "-m", "ntp.rollout", "--ckpt", f"{CK}/{task}_ntp_r{r}.pt",
-                                     "--data", files[split], "--out", o]),
+                                    [py, "-m", "ntp.rollout", "--ckpt", f"{CK}/{task}_ntp_r{r}.pt.best",
+                                     "--data", f"{D}/{task}_{s}.h5", "--out", o]),
                                 o))
     return stages
 
@@ -215,8 +228,8 @@ def plan_cvc_recipe_v2(task: str) -> list[Stage]:
             o = f"{OUT}/evals3_{task}_cvc_r{r}_{split}.json"
             stages.append(Stage(f"eval_cvc_r{r}_{split}", lambda o=o: exists(o),
                                 lambda o=o, r=r, s=split: sh(
-                                    [py, "-m", "ntp.rollout", "--ckpt", f"{CK}/{task}_cvc_r{r}.pt",
-                                     "--data", files[split], "--memory", "evomem", "--lag", str(LAG),
+                                    [py, "-m", "ntp.rollout", "--ckpt", f"{CK}/{task}_cvc_r{r}.pt.best",
+                                     "--data", f"{D}/{task}_{s}.h5", "--memory", "evomem", "--lag", str(LAG),
                                      "--out", o]),
                                 o))
     return stages
