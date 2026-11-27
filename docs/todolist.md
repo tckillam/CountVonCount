@@ -2,7 +2,7 @@
 
 - [x] **Vision stack**: DINOv3 ViT-B/16 + DeltaTok gDelta (768-d, frozen) selected, gated weights
   obtained, RS1 env built, end-to-end smoke test PASS (`tools/smoke_test_deltatok.py`,
-  `results/cvc/smoke_test.md`, `results/cvc/versions.txt`).
+  `results/cvc/versions.txt`).
 - [x] **Memory implemented**: 33-slot `StateEvolutionMemory` + `SlotProjection` (`ntp/evomem.py`),
   wired into data/executor/train, checkpoints round-trip the context encoder, tests pass.
 - [x] **Branch integrated with the baseline NTP work**: rebased/merged repeatedly (incl. the final
