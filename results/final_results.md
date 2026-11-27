@@ -28,5 +28,7 @@ configurations, two demos each); stacking 50 / sorting 100 / cleanup 50 episodes
 | Bowl | 30% | — |
 | Pepper | 30% | — |
 
-Raw per-episode records: `results/cvc/evals2_*.json` (CVC) and `results/ntp/final/rollout_*.json`
-(baseline).
+Raw per-episode records: `results/cvc/final/evals2_*.json` (CVC), `results/ntp/final/rollout_*.json`
+(baseline). Superseded eval generations live in `results/cvc/history/<commit>/`, named by the code
+state when they were recorded (`9d9d4a6` = the first-generation CVC evals, pre-`8d023ac`;
+`d10cf40` = the post-fix NTP re-runs).
