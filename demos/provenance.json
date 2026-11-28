@@ -306,5 +306,35 @@
   "lag": 25,
   "adversarial_p": 0.0,
   "success": false
+ },
+ {
+  "category": "adversarial",
+  "task": "stack",
+  "checkpoint": "/mnt/data/ramy/cvc/checkpoints_v2/stack_cvc_r1.pt",
+  "data": "/mnt/data/ramy/cvc/cvc_v2/stack_test.h5",
+  "memory": "evomem",
+  "lag": 15,
+  "adversarial_force": 1.0,
+  "success": true,
+  "outcome": "success_2",
+  "file": "adversarial/stack_success_2.mp4",
+  "config": "wave1_cvc_r1_p0.5_force1.0",
+  "episode_index": 0,
+  "adversarial_p": 0.5
+ },
+ {
+  "category": "adversarial",
+  "task": "stack",
+  "checkpoint": "/mnt/data/ramy/cvc/checkpoints_v2/stack_cvc_r1.pt",
+  "data": "/mnt/data/ramy/cvc/cvc_v2/stack_test.h5",
+  "memory": "evomem",
+  "lag": 15,
+  "adversarial_force": 1.0,
+  "success": true,
+  "outcome": "success_3",
+  "file": "adversarial/stack_success_3.mp4",
+  "config": "wave1_cvc_r1_p0.25_force1.0",
+  "episode_index": 5,
+  "adversarial_p": 0.25
  }
 ]

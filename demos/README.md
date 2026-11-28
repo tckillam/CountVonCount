@@ -30,6 +30,8 @@
 | `ood/pepper_success.mp4` | recipe-v2 CVC r1 (`.best`) | 4 | 0.0 | success |
 | `ood/pepper_fail.mp4` | recipe-v2 CVC r1 (`.best`) | 0 | 0.0 | fail |
 | `adversarial/stack_success.mp4` | wave-1 CVC r1, p=0.25 | 4 | 0.25 | success |
+| `adversarial/stack_success_2.mp4` | wave-1 CVC r1, p=0.5 | 0 | 0.5 | success |
+| `adversarial/stack_success_3.mp4` | wave-1 CVC r1, p=0.25 | 5 | 0.25 | success |
 | `adversarial/stack_fail.mp4` | wave-1 CVC r1, p=0.25 | 0 | 0.25 | fail |
 | `adversarial/sort_success.mp4` | wave-1 CVC r1, p=0.25 | 32 | 0.25 | success |
 | `adversarial/sort_fail.mp4` | wave-1 CVC r1, p=0.25 | 0 | 0.25 | fail |
@@ -41,6 +43,7 @@
 - **`ood/button_nearmiss.mp4`**: no policy succeeds on any button OOD episode (unseen counts n = 2/4/5 are 0% for both CVC and NTP). This is the episode with the smallest count error — the closest available stand-in for a success. It is a **failure**, not a success.
 - **`id/button_fail.mp4`** uses the NTP baseline: recipe-v2 CVC scores 100% on the button ID set, so no CVC failure exists. **`id/cleanup_fail.mp4`** uses the wave-1 CVC checkpoint (98% on cleanup), since recipe-v2 CVC is 100% there. **`ood/bowl_success.mp4`** uses the NTP baseline (30% on bowl OOD), since recipe-v2 CVC scores 0% there.
 - Adversarial videos come from the adversarial eval configurations (wave-1 CVC checkpoints + NTP baseline) that produced the adversarial results. A single-episode re-run starts its disturbance RNG fresh, so each outcome was verified rather than assumed.
+- The two extra stacking successes use force 1.0 at higher disturbance probabilities, and a wider sweep found no success with a toppled tower. Forces from 1.5 to 2.5 knock cubes off the table and every rollout fails, while force 1.0 succeeds only when blocks are shaken, so a knocked-down-then-rebuilt success would need a re-planning policy outside the published evals.
 
 ## Reproduce
 
