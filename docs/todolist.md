@@ -50,11 +50,11 @@
 - [x] **OOD-variant collection for counting**: variants 76–80 / 66–70 / 56–60 collected (10 eps
   per task) and evaluated; unseen counts n = 2/4/5 are a ceiling for both architectures
   (`results/latest_results.md`). Sorting/cleanup OOD would need design first.
-- [ ] **Adversarial condition** (paper §VII-A): eval-time disturbance hook (random force on the
+- [x] **Adversarial condition** (paper §VII-A): eval-time disturbance hook (random force on the
   towers, p=25%, after each stack), compare recovery NTP vs CVC — no new data needed.
 - [x] **Baseline NTP on the new datasets**: NTP ×2 retrained on the identical 200-episode counting
   data; strict same-data comparison in `results/latest_results.md`.
-- [ ] **Investigate sorting CVC underperformance**: 12/21% vs the baseline's ~84% — both replicas
+- [x] **Investigate sorting CVC underperformance**: 12/21% vs the baseline's ~84% — both replicas
   agree it is bad; see `docs/ablation_plan.md` (dropout A/B, shortcut test).
 - [x] **Counting scale-up**: 200 train / 50 ID-val / 10 OOD episodes per task; NTP and CVC ×2 seeds
   trained with `.best` checkpoints. CVC wins on ID counting (button n=3: 30/30 vs NTP 0/30);

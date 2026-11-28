@@ -2,17 +2,11 @@
 
 Two models train and evaluate on the same raw-trace datasets:
 
-- **NTP** — the reactive baseline: the same core network, **no memory** (`NullMemory`, no context
-  encoder).
-- **CVC (CountVonCount)** — the same core network plus a **33-slot state-evolution memory**
-  (`ntp/evomem.py`) and a `SlotProjection` context encoder (1,089 values). The memory's delta
-  tokens come from frozen DINOv3 + DeltaTok (768-d per pair); the lag is per dataset (see
-  `docs/datasets.md` for the embedded-token format, "Delta-token lag choice" below for the probed
-  lags).
+- **NTP** — the reactive baseline: the same core network, **no memory** (`NullMemory`, no context encoder).
+- **CVC (CountVonCount)** — the same core network plus a **33-slot state-evolution memory** (`ntp/evomem.py`) and a `SlotProjection` context encoder (1,089 values). The memory's delta tokens come from frozen DINOv3 + DeltaTok (768-d per pair); the lag is per dataset (see `docs/datasets.md` for the embedded-token format, "Delta-token lag choice" below for the probed lags).
 
 Dataset formats, generation and validation: `docs/datasets.md`. Model details:
-`docs/ntp_and_cvc_architecture.md`. Everything below applies to **both** models unless marked **(NTP only)** or
-**(CVC only)**.
+`docs/ntp_and_cvc_architecture.md`. Everything below applies to **both** models unless marked **(NTP only)** or **(CVC only)**.
 
 ## Architecture
 

@@ -1,9 +1,6 @@
 # Demos — closed-loop rollout videos
 
-22 mp4s recorded with `ntp/rollout.py --episode <i> --record <file>`, one **success** and one
-**fail** per task per eval type. Every video was re-run and its `success` flag verified against
-the episode in the corresponding eval JSON. `demos/provenance.json` holds the exact checkpoint,
-dataset, episode index and flags for each file.
+22 mp4s recorded with `ntp/rollout.py --episode <i> --record <file>`, one **success** and one **fail** per task per eval type. Every video was re-run and its `success` flag verified against the episode in the corresponding eval JSON. `demos/provenance.json` holds the exact checkpoint, dataset, episode index and flags for each file.
 
 | Directory | Contents |
 |---|---|
@@ -40,19 +37,10 @@ dataset, episode index and flags for each file.
 
 ## Notes on coverage
 
-- **OOD exists only for the three counting tasks**; adversarial evals were run only on
-  stacking and sorting. Those combinations are the ones present in the results, so the other
-  task/eval-type pairs are intentionally absent.
-- **`ood/button_nearmiss.mp4`**: no policy succeeds on any button OOD episode (unseen counts
-  n = 2/4/5 are 0% for both CVC and NTP). This is the episode with the smallest count error —
-  the closest available stand-in for a success. It is a **failure**, not a success.
-- **`id/button_fail.mp4`** uses the NTP baseline: recipe-v2 CVC scores 100% on the button ID
-  set, so no CVC failure exists. **`id/cleanup_fail.mp4`** uses the wave-1 CVC checkpoint
-  (98% on cleanup), since recipe-v2 CVC is 100% there. **`ood/bowl_success.mp4`** uses the
-  NTP baseline (30% on bowl OOD), since recipe-v2 CVC scores 0% there.
-- Adversarial videos come from the adversarial eval configurations (wave-1 CVC checkpoints + NTP
-  baseline) that produced the adversarial results. A single-episode re-run starts its disturbance
-  RNG fresh, so each outcome was verified rather than assumed.
+- **OOD exists only for the three counting tasks**; adversarial evals were run only on stacking and sorting.
+- **`ood/button_nearmiss.mp4`**: no policy succeeds on any button OOD episode (unseen counts n = 2/4/5 are 0% for both CVC and NTP). This is the episode with the smallest count error — the closest available stand-in for a success. It is a **failure**, not a success.
+- **`id/button_fail.mp4`** uses the NTP baseline: recipe-v2 CVC scores 100% on the button ID set, so no CVC failure exists. **`id/cleanup_fail.mp4`** uses the wave-1 CVC checkpoint (98% on cleanup), since recipe-v2 CVC is 100% there. **`ood/bowl_success.mp4`** uses the NTP baseline (30% on bowl OOD), since recipe-v2 CVC scores 0% there.
+- Adversarial videos come from the adversarial eval configurations (wave-1 CVC checkpoints + NTP baseline) that produced the adversarial results. A single-episode re-run starts its disturbance RNG fresh, so each outcome was verified rather than assumed.
 
 ## Reproduce
 
@@ -61,5 +49,4 @@ python -m ntp.rollout --ckpt <checkpoint> --data <eval.h5> \
     --memory evomem --lag 25 --episode <i> --record demos/id/<task>_<outcome>.mp4
 ```
 
-See `demos/provenance.json` for the exact flags per file and `docs/training_and_eval.md` for
-the rollout protocol.
+See `demos/provenance.json` for the exact flags per file and `docs/training_and_eval.md` for the rollout protocol.

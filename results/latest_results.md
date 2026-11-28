@@ -59,8 +59,7 @@ Stacking/sorting (50 test eps):
 | Stacking | **90 / 86%** | 70 / 86% |
 | Sorting | **76 / 86%** | 2 / 44% |
 
-**Conclusion**: dropout is the main win — decisive on sorting, pepper and button r1; only bowl r1
-regresses, and seed variance is large.
+**Conclusion**: dropout is the main win — decisive on sorting, pepper and button r1; only bowl r1 regresses, and seed variance is large.
 
 ### Teacher-forced shortcut test
 
@@ -72,8 +71,7 @@ regresses, and seed variance is large.
 | Stacking | 100/100 → 60/75% | 65/71 → 67/69% | 65% |
 | Sorting | 100/100 → 64/78% | 60/57 → 67/65% | 48% |
 
-**Conclusion**: without dropout the model depends on memory (54–79% vs 94–100% program accuracy
-when memory is removed); dropout breaks that shortcut.
+**Conclusion**: without dropout the model depends on memory (54–79% vs 94–100% program accuracy when memory is removed); dropout breaks that shortcut.
 
 ### Memory-component test (teacher-forced)
 
@@ -87,8 +85,7 @@ when memory is removed); dropout breaks that shortcut.
 | Stacking | 100/100 | 100/100 | 100/100 | 100/100 | 100/100 |
 | Sorting | 100/100 | 100/100 | 100/100 | 100/100 | 100/100 |
 
-**Conclusion**: per-API-call album deltas are the most-used component on counting (2–4 pp drop);
-lag deltas and program history are nearly redundant.
+**Conclusion**: per-API-call album deltas are the most-used component on counting (2–4 pp drop); lag deltas and program history are nearly redundant.
 
 ### Component ↔ counting
 
@@ -101,9 +98,7 @@ lag deltas and program history are nearly redundant.
 | Pepper drop | 98/99 | 97/99 | 88/97 | 93/97 | 60/80% | 0/0% | no TF link |
 | Pepper nodrop | 98/98 | 96/92 | 94/92 | 61/61 | 90/80% | 0/0% | no TF link |
 
-**Conclusion**: component ablations stay high teacher-forced while closed-loop OOD n≥4 is 0% for
-every arm — the unseen-count ceiling is an execution/generalization limit, not a missing memory
-representation.
+**Conclusion**: component ablations stay high teacher-forced while closed-loop OOD n≥4 is 0% for every arm — the unseen-count ceiling is an execution/generalization limit, not a missing memory representation.
 
 ### Pairing — `pair=task` (spec demo from the training file), ID val50
 
@@ -116,8 +111,7 @@ representation.
 | Pepper | NTP | **50 / 92%** | 12 / 2% |
 | Pepper | CVC | 56 / 72% | 64 / 56% |
 
-**Conclusion**: button is invariant to the demo, but bowl/pepper collapse when the spec comes from
-another episode — those demonstrations carry episode-specific information.
+**Conclusion**: button is invariant to the demo, but bowl/pepper collapse when the spec comes from another episode — those demonstrations carry episode-specific information.
 
 ### Adversarial forces (`p=0` vs `p=0.25`, 50 episodes)
 
@@ -130,5 +124,4 @@ another episode — those demonstrations carry episode-specific information.
 | Sorting | CVC r2 | 34% | 14% | 46 |
 | Sorting | NTP | 84% | 2% | 53 |
 
-**Conclusion**: random forces roughly halve success for both architectures; memory gives no
-robustness advantage.
+**Conclusion**: random forces roughly halve success for both architectures; memory gives no robustness advantage.
