@@ -34,8 +34,8 @@ Latest recipe-v2 models, `.best` checkpoints, `pair=self`, closed-loop task succ
 | Cleanup | 100% | 100 / 100% |
 
 CVC wins decisively on ID counting (button n=3: 30/30 vs NTP 0/30) and closes the stacking/sorting
-gap; unseen-count OOD remains a ceiling for both. Full tables, OOD results and the E1/E3/E4/E6/E7
-ablation study: [`results/latest_results.md`](results/latest_results.md). Rollout videos:
+gap; unseen-count OOD remains a ceiling for both. Full tables, OOD results and the ablation study:
+[`results/latest_results.md`](results/latest_results.md). Rollout videos:
 [`demos/`](demos/README.md).
 
 ## Published artifacts

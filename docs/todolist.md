@@ -55,16 +55,15 @@
 - [x] **Baseline NTP on the new datasets**: NTP ×2 retrained on the identical 200-episode counting
   data; strict same-data comparison in `results/latest_results.md`.
 - [ ] **Investigate sorting CVC underperformance**: 12/21% vs the baseline's ~84% — both replicas
-  agree it is bad; see `docs/ablation_plan.md` (E1/E3).
+  agree it is bad; see `docs/ablation_plan.md` (dropout A/B, shortcut test).
 - [x] **Counting scale-up**: 200 train / 50 ID-val / 10 OOD episodes per task; NTP and CVC ×2 seeds
   trained with `.best` checkpoints. CVC wins on ID counting (button n=3: 30/30 vs NTP 0/30);
   pepper and OOD remain weak.
-- [x] **Ablation study** (`docs/ablation_plan.md`): E1 dropout A/B, E3 shortcut test, E7
-  memory-component (Tier A), E4 component ↔ counting, E6 `pair=task` + adversarial. E2
-  (best-vs-final) and the lag grid were not elected and are dropped. All 64 ablation stages plus
+- [x] **Ablation study** (`docs/ablation_plan.md`): dropout A/B, shortcut test,
+  memory-component test, component ↔ counting, pairing + adversarial. The best-vs-final checkpoint
+  comparison and the lag grid were not elected and are dropped. All 64 ablation stages plus
   the cleanup recipe-v2 training/eval and the 2 retried sorting `p=0.25` evals are complete;
-  results in `results/latest_results.md`, artifacts in `results/cvc/latest/`. HF uploads and the
-  GitHub commit/push are staged pending approval.
+  results in `results/latest_results.md`, artifacts in `results/cvc/latest/`.
 - [x] **Finalize docs + HF READMEs**: dataset/model repo READMEs, provenance matrix, results
   tables (`docs/training_and_eval.md`, `results/latest_results.md`), commit the docs batch +
   `tools/render_tokens.py`.

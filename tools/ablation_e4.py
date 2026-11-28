@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""E4 analysis: cross the E3 teacher-forced component ablations with per-n closed-loop failures,
-and assemble the E1 / E3 / E6 results into one report. Reads only finished JSON artifacts; missing
-files are reported, never fatal (so the report can be regenerated while a run is in progress).
+"""Component ↔ counting analysis: cross the teacher-forced component ablations with per-n
+closed-loop failures, and assemble the ablation results into one report. Reads only finished JSON
+artifacts; missing files are reported, never fatal (so the report can be regenerated while a run
+is in progress).
 
 Usage:
     python tools/ablation_e4.py --ab /mnt/data/ramy/cvc/ablations \
@@ -72,13 +73,13 @@ def main():
     ab, w = a.ab, a.w
     report = {"e1": {}, "e3": {}, "e4": {}, "e6": {}, "missing": []}
     md = []
-    md.append("# Ablation results (E1 / E3 / E4 / E6)\n")
+    md.append("# Ablation results\n")
     md.append("All runs: `.best` checkpoints, `pair=self` unless stated, fixed lags (counting 25, "
               "stacking/sorting 15), offline HF env, image-free `cvc_v3` counting sets. "
               "Stacking/sorting evals use the first 50 test episodes for every arm (sort_test has 100).\n")
 
-    # ---------------------------------------------------------------- E1: dropout A/B
-    md.append("\n## E1 — context/history dropout A/B (0.15/0.15 vs 0/0)\n")
+    # ---------------------------------------------------------------- Dropout A/B
+    md.append("\n## Dropout A/B (0.15/0.15 vs 0/0)\n")
     md.append("| task | seed | split | drop 0.15 | drop 0 | delta |\n|---|---|---|---|---|---|")
     for task in COUNT_TASKS:
         for r in (1, 2):
@@ -86,7 +87,7 @@ def main():
                 hi = summary(f"{w}/evals3_{task}_cvc_r{r}_{split}.json")
                 lo = summary(f"{ab}/evals_{task}_nodrop_r{r}_{split}.json")
                 if hi is None or lo is None:
-                    report["missing"].append(f"E1 {task} r{r} {split}")
+                    report["missing"].append(f"Dropout A/B {task} r{r} {split}")
                     continue
                 row = dict(hi=hi["success_rate"], lo=lo["success_rate"],
                            delta=lo["success_rate"] - hi["success_rate"],
@@ -102,7 +103,7 @@ def main():
             hi = summary(f"{ab}/evals_{task}_drop_r{r}_test.json")
             lo = summary(f"{ab}/evals_{task}_nodrop_r{r}_test.json")
             if hi is None or lo is None:
-                report["missing"].append(f"E1 {task} r{r} test")
+                report["missing"].append(f"Dropout A/B {task} r{r} test")
                 continue
             row = dict(hi=hi["success_rate"], lo=lo["success_rate"],
                        delta=lo["success_rate"] - hi["success_rate"])
@@ -110,8 +111,8 @@ def main():
             md.append(f"| {task} | {r} | {pct(row['hi'])} | {pct(row['lo'])} | "
                       f"{100 * row['delta']:+.0f} pp |")
 
-    # ---------------------------------------------------------------- E3: shortcut signature
-    md.append("\n## E3 — teacher-forced input ablations\n")
+    # ---------------------------------------------------------------- Shortcut test
+    md.append("\n## Teacher-forced shortcut test\n")
     md.append("`spec_from_other_ep` object accuracy collapsing is the memory-shortcut signature "
               "(the model reads the next block from memory instead of the demo). "
               "`no_memory` program accuracy near 100% means the core still works without memory.\n")
@@ -120,7 +121,7 @@ def main():
     for task in COUNT_TASKS + NTP_TASKS:
         d = load(f"{ab}/e3_{task}.json")
         if not d:
-            report["missing"].append(f"E3 {task}")
+            report["missing"].append(f"Shortcut test {task}")
             continue
         for name, m in sorted(d["models"].items()):
             full = m.get("full", {})
@@ -135,8 +136,8 @@ def main():
             md.append(f"| {task} | `{name}` | {pct(fp)} | {pct(fo)} | {pct(np_)} | {pct(no)} | "
                       f"{pct(so)} | {'n/a' if d_obj is None else f'{100 * d_obj:+.0f} pp'} |")
 
-    # ---------------------------------------------------------------- E4: component <-> counting
-    md.append("\n## E4 — which memory component carries the count signal?\n")
+    # ---------------------------------------------------------------- Component <-> counting
+    md.append("\n## Component ↔ counting\n")
     md.append("Per-n closed-loop success (mean count error in parentheses) against the teacher-forced "
               "program accuracy when each component is zeroed. ID n=1/3, OOD n=2/4/5.\n")
     md.append("| task | model | TF full prog | −history | −deltas | −states | "
@@ -162,7 +163,7 @@ def main():
                     odp = f"{ab}/evals_{task}_nodrop_r{r}_ood.json"
                 idn, odn = by_n(idp), by_n(odp)
                 if not idn and not odn:
-                    report["missing"].append(f"E4 {stem_r} evals")
+                    report["missing"].append(f"Component cross {stem_r} evals")
                 row = {"teacher_forced": m, "id_by_n": idn, "ood_by_n": odn,
                        "id_count_error": summary(idp).get("count_error_mean") if summary(idp) else None,
                        "ood_count_error": summary(odp).get("count_error_mean") if summary(odp) else None}
@@ -183,8 +184,8 @@ def main():
               "signal saturates. If teacher-forced metrics stay high while closed-loop OOD collapses, "
               "the failure is execution/generalization, not the memory representation.\n")
 
-    # ---------------------------------------------------------------- E6: pair=task + adversarial
-    md.append("\n## E6a — pair=task (spec demo from the training file) vs pair=self\n")
+    # ---------------------------------------------------------------- Pairing + adversarial
+    md.append("\n## Pairing (pair=task vs pair=self)\n")
     md.append("| task | model | pair=self | pair=task | delta | spec fallbacks |\n|---|---|---|---|---|---|")
     for task in COUNT_TASKS:
         for m in ("cvc", "ntp"):
@@ -192,7 +193,7 @@ def main():
                 s0 = summary(f"{w}/evals3_{task}_{m}_r{r}_val50.json")
                 s1 = summary(f"{ab}/e6_pairtask_{task}_{m}_r{r}_val50.json")
                 if s0 is None or s1 is None:
-                    report["missing"].append(f"E6a {task} {m} r{r}")
+                    report["missing"].append(f"Pairing {task} {m} r{r}")
                     continue
                 row = dict(pair_self=s0["success_rate"], pair_task=s1["success_rate"],
                            delta=s1["success_rate"] - s0["success_rate"],
@@ -201,14 +202,14 @@ def main():
                 md.append(f"| {task} | {m} r{r} | {pct(row['pair_self'])} | {pct(row['pair_task'])} | "
                           f"{100 * row['delta']:+.0f} pp | {row['fallbacks']} |")
 
-    md.append("\n## E6b — eval-time adversarial forces (p=0 control vs p=0.25)\n")
+    md.append("\n## Adversarial forces (p=0 vs p=0.25)\n")
     md.append("| task | model | p=0 | p=0.25 | delta | disturbances (p=0.25) |\n|---|---|---|---|---|---|")
     for task in NTP_TASKS:
         for label in ("cvc_r1", "cvc_r2", "ntp"):
             s0 = summary(f"{ab}/e6_adv_{task}_{label}_p0.json")
             s1 = summary(f"{ab}/e6_adv_{task}_{label}_p25.json")
             if s0 is None or s1 is None:
-                report["missing"].append(f"E6b {task} {label}")
+                report["missing"].append(f"Adversarial {task} {label}")
                 continue
             row = dict(p0=s0["success_rate"], p25=s1["success_rate"],
                        delta=s1["success_rate"] - s0["success_rate"],

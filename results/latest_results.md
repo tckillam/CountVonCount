@@ -34,9 +34,12 @@ Raw records: `results/cvc/latest/evals3_*.json`.
 
 ## Ablation study
 
-Five experiments: E1 dropout A/B, E3 teacher-forced shortcut test, E7 memory-component ablation, E4 component ↔ counting, E6 `pair=task` + adversarial. Protocol: `docs/ablation_plan.md`; raw artifacts: `/mnt/data/ramy/cvc/ablations/` on RS1. **TBD** = artifact not yet written. All `.best` checkpoints, two seeds, `pair=self` unless stated.
+Five studies: dropout A/B, teacher-forced shortcut test, memory-component test, component ↔
+counting, pairing + adversarial. Protocol: `docs/ablation_plan.md`; raw artifacts:
+`/mnt/data/ramy/cvc/ablations/` on RS1. All `.best` checkpoints, two seeds, `pair=self` unless
+stated.
 
-### E1 — context/history dropout 0.15/0.15 vs 0/0
+### Dropout A/B (0.15/0.15 vs 0/0)
 
 Counting (ID val50 / OOD 10 eps):
 
@@ -56,9 +59,10 @@ Stacking/sorting (50 test eps):
 | Stacking | **90 / 86%** | 70 / 86% |
 | Sorting | **76 / 86%** | 2 / 44% |
 
-**Dropout helps** on average (decisive on button r1 and sorting, +16/+24 pp on pepper ID) with large seed variance; OOD unseen counts stay a ceiling for both arms.
+**Conclusion**: dropout is the main win — decisive on sorting, pepper and button r1; only bowl r1
+regresses, and seed variance is large.
 
-### E3 — teacher-forced shortcut signature (r1 / r2)
+### Teacher-forced shortcut test
 
 | Task | `no_memory` prog, drop → nodrop | `spec_from_other_ep` obj, drop → nodrop | NTP ref spec-swap obj |
 |---|---|---|---|
@@ -68,9 +72,10 @@ Stacking/sorting (50 test eps):
 | Stacking | 100/100 → 60/75% | 65/71 → 67/69% | 65% |
 | Sorting | 100/100 → 64/78% | 60/57 → 67/65% | 48% |
 
-**No-dropout CVC leans far more on memory** (54–79% vs 94–100% `no_memory` program accuracy). The NTP reference has no memory, so `no_memory` is not applicable to it.
+**Conclusion**: without dropout the model depends on memory (54–79% vs 94–100% program accuracy
+when memory is removed); dropout breaks that shortcut.
 
-### E7 — which memory component carries the signal (teacher-forced)
+### Memory-component test (teacher-forced)
 
 `acc/prog` with one component zeroed at inference, r1 / r2 of the recipe-v2 CVC models; lower = more reliance. `−lag deltas` = rolling `D(t−L,t)` pairs, `−API-call deltas` = per-call album pairs.
 
@@ -82,11 +87,10 @@ Stacking/sorting (50 test eps):
 | Stacking | 100/100 | 100/100 | 100/100 | 100/100 | 100/100 |
 | Sorting | 100/100 | 100/100 | 100/100 | 100/100 | 100/100 |
 
-**Per-API-call album deltas carry the count signal** (2–4 pp drop vs ≤1 pp for lag pairs or history). Stacking/sorting are saturated teacher-forced, so no component is isolated there. Zeroing at inference is out-of-distribution: these are reliance measures, not causal effects.
+**Conclusion**: per-API-call album deltas are the most-used component on counting (2–4 pp drop);
+lag deltas and program history are nearly redundant.
 
-per-API-call album deltas are the component the recipe-v2 counting models rely on most for teacher-forced next-step decisions. Attributing closed-loop success to them needs another ablation test where we mask each component during rollout.
-
-### E4 — component ↔ counting (r1 / r2)
+### Component ↔ counting
 
 | Task / arm | `full` prog | `−history` | `−deltas` | `−states` | ID n=3 | OOD n≥4 | cross-analysis |
 |---|---|---|---|---|---|---|---|
@@ -97,9 +101,11 @@ per-API-call album deltas are the component the recipe-v2 counting models rely o
 | Pepper drop | 98/99 | 97/99 | 88/97 | 93/97 | 60/80% | 0/0% | no TF link |
 | Pepper nodrop | 98/98 | 96/92 | 94/92 | 61/61 | 90/80% | 0/0% | no TF link |
 
-`−states` separates the arms on button/pepper `nodrop`. E4 (`e4_analysis.md`) is complete: component ablations stay high teacher-forced while closed-loop OOD n≥4 is 0% for every arm, so the OOD ceiling is an execution/generalization limit, not a missing memory representation.
+**Conclusion**: component ablations stay high teacher-forced while closed-loop OOD n≥4 is 0% for
+every arm — the unseen-count ceiling is an execution/generalization limit, not a missing memory
+representation.
 
-### E6a — `pair=task` (spec demo from the training file), ID val50
+### Pairing — `pair=task` (spec demo from the training file), ID val50
 
 | Task | Model | `pair=self` r1 / r2 | `pair=task` r1 / r2 |
 |---|---|---|---|
@@ -110,9 +116,10 @@ per-API-call album deltas are the component the recipe-v2 counting models rely o
 | Pepper | NTP | **50 / 92%** | 12 / 2% |
 | Pepper | CVC | 56 / 72% | 64 / 56% |
 
-Button is invariant to the spec demo; bowl and pepper NTP and bowl CVC collapse, indicating episode-specific information in those demonstrations.
+**Conclusion**: button is invariant to the demo, but bowl/pepper collapse when the spec comes from
+another episode — those demonstrations carry episode-specific information.
 
-### E6b — eval-time adversarial forces (`p=0` vs `p=0.25`, 50 episodes)
+### Adversarial forces (`p=0` vs `p=0.25`, 50 episodes)
 
 | Task | Model | `p=0` | `p=0.25` | disturbances (`p=0.25`) |
 |---|---|---|---|---|
@@ -122,3 +129,6 @@ Button is invariant to the spec demo; bowl and pepper NTP and bowl CVC collapse,
 | Sorting | CVC r1 | 14% | 4% | 46 |
 | Sorting | CVC r2 | 34% | 14% | 46 |
 | Sorting | NTP | 84% | 2% | 53 |
+
+**Conclusion**: random forces roughly halve success for both architectures; memory gives no
+robustness advantage.

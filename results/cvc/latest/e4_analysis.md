@@ -1,9 +1,9 @@
-# Ablation results (E1 / E3 / E4 / E6)
+# Ablation results
 
 All runs: `.best` checkpoints, `pair=self` unless stated, fixed lags (counting 25, stacking/sorting 15), offline HF env, image-free `cvc_v3` counting sets. Stacking/sorting evals use the first 50 test episodes for every arm (sort_test has 100).
 
 
-## E1 — context/history dropout A/B (0.15/0.15 vs 0/0)
+## Dropout A/B (0.15/0.15 vs 0/0)
 
 | task | seed | split | drop 0.15 | drop 0 | delta |
 |---|---|---|---|---|---|
@@ -29,7 +29,7 @@ Stacking/sorting (fresh trainings at 50 epochs, both arms):
 | sort | 1 | 76% | 2% | -74 pp |
 | sort | 2 | 86% | 44% | -42 pp |
 
-## E3 — teacher-forced input ablations
+## Teacher-forced shortcut test
 
 `spec_from_other_ep` object accuracy collapsing is the memory-shortcut signature (the model reads the next block from memory instead of the demo). `no_memory` program accuracy near 100% means the core still works without memory.
 
@@ -65,7 +65,7 @@ Stacking/sorting (fresh trainings at 50 epochs, both arms):
 | sort | `sort_nodrop_r1.pt.best` | 100% | 84% | 64% | 37% | 67% | -18 pp |
 | sort | `sort_nodrop_r2.pt.best` | 100% | 98% | 78% | 52% | 65% | -33 pp |
 
-## E4 — which memory component carries the count signal?
+## Component ↔ counting
 
 Per-n closed-loop success (mean count error in parentheses) against the teacher-forced program accuracy when each component is zeroed. ID n=1/3, OOD n=2/4/5.
 
@@ -87,7 +87,7 @@ Per-n closed-loop success (mean count error in parentheses) against the teacher-
 **Reading aid**: if `−history` or `−deltas` depresses teacher-forced program accuracy for the models that fail at n=4/5, the 16-slot history / delta album is where the count signal saturates. If teacher-forced metrics stay high while closed-loop OOD collapses, the failure is execution/generalization, not the memory representation.
 
 
-## E6a — pair=task (spec demo from the training file) vs pair=self
+## Pairing (pair=task vs pair=self)
 
 | task | model | pair=self | pair=task | delta | spec fallbacks |
 |---|---|---|---|---|---|
@@ -104,7 +104,7 @@ Per-n closed-loop success (mean count error in parentheses) against the teacher-
 | pepper | ntp r1 | 50% | 12% | -38 pp | 0 |
 | pepper | ntp r2 | 92% | 2% | -90 pp | 0 |
 
-## E6b — eval-time adversarial forces (p=0 control vs p=0.25)
+## Adversarial forces (p=0 vs p=0.25)
 
 | task | model | p=0 | p=0.25 | delta | disturbances (p=0.25) |
 |---|---|---|---|---|---|

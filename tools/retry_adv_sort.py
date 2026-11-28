@@ -2,7 +2,8 @@
 """Retry the two sorting adversarial p=0.25 evals that failed before the qfrc_applied fix.
 
 Standalone resumable state machine: own status/pidfile, 1 worker, PID-scoped temp outputs
-published atomically only after validation. Reuses the exact E6b commands from run_ablations.py.
+published atomically only after validation. Reuses the exact adversarial eval commands from
+run_ablations.py.
 
 Usage: python tools/retry_adv_sort.py [--status] [--dry-run]
 """

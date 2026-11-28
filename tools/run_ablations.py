@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Ablation orchestrator: E1 (dropout A/B), E3 (teacher-forced shortcut test), E4 (analysis),
-E6 (pair=task + adversarial). RS1 only; resumable state machine, no shell state.
+"""Ablation orchestrator: dropout A/B, teacher-forced shortcut test, component analysis,
+pairing + adversarial. RS1 only; resumable state machine, no shell state.
 
 Guardrails carried over from the earlier pipeline runs:
   * every subprocess has HF_TOKEN removed and an offline HF env (the stray ~/.bashrc token is

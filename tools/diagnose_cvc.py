@@ -166,7 +166,7 @@ def main(argv=None):
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     ap.add_argument("--json-out", default=None,
-                    help="also write the teacher-forced scores as structured JSON (for the E4 analysis)")
+                    help="also write the teacher-forced scores as structured JSON (for the component analysis)")
     ap.add_argument("--variants", nargs="+", default=None,
                     help="run only these variants (default: all of VARIANTS); keeps RAM/time low")
     args = ap.parse_args(argv)

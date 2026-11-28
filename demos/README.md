@@ -40,7 +40,7 @@ dataset, episode index and flags for each file.
 
 ## Notes on coverage
 
-- **OOD exists only for the three counting tasks**; adversarial evals (E6b) were run only on
+- **OOD exists only for the three counting tasks**; adversarial evals were run only on
   stacking and sorting. Those combinations are the ones present in the results, so the other
   task/eval-type pairs are intentionally absent.
 - **`ood/button_nearmiss.mp4`**: no policy succeeds on any button OOD episode (unseen counts
@@ -50,9 +50,9 @@ dataset, episode index and flags for each file.
   set, so no CVC failure exists. **`id/cleanup_fail.mp4`** uses the wave-1 CVC checkpoint
   (98% on cleanup), since recipe-v2 CVC is 100% there. **`ood/bowl_success.mp4`** uses the
   NTP baseline (30% on bowl OOD), since recipe-v2 CVC scores 0% there.
-- Adversarial videos come from the **E6b** configurations (wave-1 CVC checkpoints + NTP
-  baseline), which are the evals that produced the adversarial results. A single-episode
-  re-run starts its disturbance RNG fresh, so each outcome was verified rather than assumed.
+- Adversarial videos come from the adversarial eval configurations (wave-1 CVC checkpoints + NTP
+  baseline) that produced the adversarial results. A single-episode re-run starts its disturbance
+  RNG fresh, so each outcome was verified rather than assumed.
 
 ## Reproduce
 

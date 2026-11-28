@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""E7 (Tier A) — teacher-forced ablation of the three CVC memory components.
+"""Memory-component test (Tier A) — teacher-forced ablation of the three CVC memory components.
 
 Splits the combined `no_deltas` variant into rolling lag delta pairs (ANCHOR_DELTA_SLOTS) and
 per-API-call album pairs (ALBUM_DELTA_SLOTS), alongside the program history (HISTORY_SLOTS).
@@ -151,7 +151,7 @@ def main():
         try:
             old = int(open(PIDFILE).read().strip())
             if old != os.getpid() and os.path.exists(f"/proc/{old}"):
-                alog(f"another E7 runner is alive (pid {old}); exiting")
+                alog(f"another component-test runner is alive (pid {old}); exiting")
                 return
         except (ValueError, OSError):
             pass
@@ -161,7 +161,7 @@ def main():
     save_status({"pid": os.getpid(), "started": time.strftime("%F %T"),
                  "finished": False, "workers": args.workers,
                  "config": {"variants": list(E7_VARIANTS)}, "stages": {}})
-    alog(f"E7 ORCHESTRATOR START pid={os.getpid()} workers={args.workers} stages={len(stages)}")
+    alog(f"COMPONENT-TEST ORCHESTRATOR START pid={os.getpid()} workers={args.workers} stages={len(stages)}")
 
     todo = [s for s in stages if not valid_e7(s["out"], s["n"])]
     results = {}

@@ -2,7 +2,7 @@
 """Train + evaluate recipe-v2 CVC cleanup models (0.15/0.15 dropout), 2 seeds.
 
 Standalone resumable state machine with its own status/pidfile/logs so it can run alongside the
-E1/E3/E4/E6 orchestrator. Same guardrails: offline HF env, PID-scoped temp outputs published
+the ablation orchestrator. Same guardrails: offline HF env, PID-scoped temp outputs published
 atomically only after content validation, exact-PID liveness, per-stage retries.
 
 Usage:
