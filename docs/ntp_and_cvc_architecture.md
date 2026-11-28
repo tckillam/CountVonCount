@@ -7,15 +7,20 @@ CountVonCount ([Section 8](#8-extending-ntp-to-be-cvc-adding-memory)).
 
 - Paper: Xu, Nair, Zhu, Gao, Garg, Fei-Fei, Savarese. *Neural Task Programming: Learning to
   Generalize Across Hierarchical Tasks*, ICRA 2018. [arXiv:1710.01813](https://arxiv.org/abs/1710.01813)
+  
 - Authors' network diagram: [StanfordVL/ntp/implementation.pdf](https://github.com/StanfordVL/ntp/blob/master/implementation.pdf)
   (the original code was never released; only this diagram was).
-- Our proposal: `pdfs/CSC2626_Project_Proposal_Extending_NTP_with_EvoMemVLA_for_Counting_Tasks.pdf`
+  
+- CountVonCount (Our proposal):
+
+  
+
+  <img src=".\countvoncount_state_based_architecture.png" alt="countvoncount_state_based_architecture" style="zoom:15%;" /><img src=".\state_based_memory_with_program_history.png" alt="state_based_memory_with_program_history" style="zoom:15%;" />
 
 **Scope.** The core NTP algorithm and its extension to CountVonCount (CVC): the same NTP network
 with a state-evolution memory added ([Section 8](#8-extending-ntp-to-be-cvc-adding-memory)). The
 MuJoCo environment implements the small `RobotAPI` interface ([Section 6](#6-inference-algorithm-1)).
-Results, configs and the NTP-vs-CVC comparison are in `docs/training_and_eval.md` and
-`docs/datasets.md`.
+Results, are in `results/latest_results.md` and dataset details in `docs/datasets.md`.
 
 ---
 

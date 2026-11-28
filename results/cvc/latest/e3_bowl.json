@@ -1,0 +1,207 @@
+{
+ "data": "/mnt/data/ramy/cvc/counting200/cvc_v3/bowl_val50.h5",
+ "lag": 25,
+ "episodes": 50,
+ "samples": 680,
+ "variants": [
+  "full",
+  "no_memory",
+  "no_history",
+  "no_deltas",
+  "no_states",
+  "memory_from_other_ep",
+  "spec_from_other_ep"
+ ],
+ "models": {
+  "bowl_cvc_r1.pt.best": {
+   "full": {
+    "acc/prog": 0.9882352941176471,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.7,
+    "acc/eop": 1.0
+   },
+   "no_memory": {
+    "acc/prog": 0.9676470588235294,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.7,
+    "acc/eop": 0.9985294117647059
+   },
+   "no_history": {
+    "acc/prog": 0.9808823529411764,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.7,
+    "acc/eop": 1.0
+   },
+   "no_deltas": {
+    "acc/prog": 0.9955882352941177,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.7,
+    "acc/eop": 1.0
+   },
+   "no_states": {
+    "acc/prog": 0.9897058823529412,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.7,
+    "acc/eop": 1.0
+   },
+   "memory_from_other_ep": {
+    "acc/prog": 0.9102941176470588,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.7,
+    "acc/eop": 0.975
+   },
+   "spec_from_other_ep": {
+    "acc/prog": 0.9558823529411765,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.35,
+    "acc/eop": 0.986764705882353
+   }
+  },
+  "bowl_cvc_r2.pt.best": {
+   "full": {
+    "acc/prog": 1.0,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.79375,
+    "acc/eop": 1.0
+   },
+   "no_memory": {
+    "acc/prog": 0.9602941176470589,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.79375,
+    "acc/eop": 1.0
+   },
+   "no_history": {
+    "acc/prog": 0.9985294117647059,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.79375,
+    "acc/eop": 1.0
+   },
+   "no_deltas": {
+    "acc/prog": 0.9955882352941177,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.79375,
+    "acc/eop": 1.0
+   },
+   "no_states": {
+    "acc/prog": 0.9955882352941177,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.79375,
+    "acc/eop": 1.0
+   },
+   "memory_from_other_ep": {
+    "acc/prog": 0.8117647058823529,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.79375,
+    "acc/eop": 0.825
+   },
+   "spec_from_other_ep": {
+    "acc/prog": 0.9558823529411765,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.375,
+    "acc/eop": 0.9941176470588236
+   }
+  },
+  "bowl_nodrop_r1.pt.best": {
+   "full": {
+    "acc/prog": 1.0,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.69375,
+    "acc/eop": 1.0
+   },
+   "no_memory": {
+    "acc/prog": 0.5441176470588235,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.69375,
+    "acc/eop": 0.6911764705882353
+   },
+   "no_history": {
+    "acc/prog": 0.9558823529411765,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.69375,
+    "acc/eop": 1.0
+   },
+   "no_deltas": {
+    "acc/prog": 0.8661764705882353,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.69375,
+    "acc/eop": 0.8720588235294118
+   },
+   "no_states": {
+    "acc/prog": 0.7779411764705882,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.69375,
+    "acc/eop": 0.6911764705882353
+   },
+   "memory_from_other_ep": {
+    "acc/prog": 0.5779411764705882,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.69375,
+    "acc/eop": 0.5941176470588235
+   },
+   "spec_from_other_ep": {
+    "acc/prog": 0.9911764705882353,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.4125,
+    "acc/eop": 1.0
+   }
+  },
+  "bowl_nodrop_r2.pt.best": {
+   "full": {
+    "acc/prog": 1.0,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.75,
+    "acc/eop": 1.0
+   },
+   "no_memory": {
+    "acc/prog": 0.5441176470588235,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.75,
+    "acc/eop": 0.6911764705882353
+   },
+   "no_history": {
+    "acc/prog": 0.9558823529411765,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.75,
+    "acc/eop": 1.0
+   },
+   "no_deltas": {
+    "acc/prog": 0.8794117647058823,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.75,
+    "acc/eop": 0.7941176470588235
+   },
+   "no_states": {
+    "acc/prog": 0.7191176470588235,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.75,
+    "acc/eop": 0.6911764705882353
+   },
+   "memory_from_other_ep": {
+    "acc/prog": 0.6088235294117647,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.75,
+    "acc/eop": 0.6029411764705882
+   },
+   "spec_from_other_ep": {
+    "acc/prog": 1.0,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.36875,
+    "acc/eop": 1.0
+   }
+  },
+  "bowl_ntp_r1.pt.best": {
+   "full": {
+    "acc/prog": 0.9661764705882353,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.6,
+    "acc/eop": 0.9985294117647059
+   },
+   "spec_from_other_ep": {
+    "acc/prog": 0.9014705882352941,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.3,
+    "acc/eop": 0.9558823529411765
+   }
+  }
+ }
+}

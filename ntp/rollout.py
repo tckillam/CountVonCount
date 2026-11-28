@@ -252,7 +252,9 @@ def evaluate(ckpt: str, data: str, max_episodes: int | None = None, replay: bool
              eop_threshold: float = 0.5, api_budget: float = 2.0, out: str | None = None, verbose: bool = True,
              memory: str = "none", lag: int = 15,
              pair: str | None = None, spec_data: list[str] | None = None,
-             episodes_filter: str | None = None, record: str | None = None):
+             episodes_filter: str | None = None, record: str | None = None,
+             adversarial_p: float = 0.0, adversarial_force: float = 1.0,
+             adversarial_steps: int = 25, adversarial_seed: int = 0):
     import h5py
     from .train import load_checkpoint
 
@@ -285,6 +287,58 @@ def evaluate(ckpt: str, data: str, max_episodes: int | None = None, replay: bool
     env, p = make_sim(kind, task_file, render, meta[0]["spec"], use_images=use_images)
     robot = SimRobot(env, p, kind, n_objects, merged=merged, capture=use_images)
     p.on_step = robot._on_step if use_images else None   # per-step capture for the memory
+
+    # Adversarial condition (NTP paper §VII-A): after each placement (release()), push the free
+    # objects with a random force with probability p, then let the sim settle. Wrapping SimRobot.call
+    # keeps the perturbation entirely at eval time — the model, memory and demos are untouched.
+    disturbance_count = [0]
+    if adversarial_p > 0:
+        adv_rng = np.random.default_rng(adversarial_seed)
+
+        def free_dofs(_env, n):
+            """Free-joint translational DOFs of the CURRENT scene, clamped to qfrc_applied.
+
+            reset_episode() calls env.set_task(), which can rebuild the model with a different
+            object set (and a shorter nv). Addresses must therefore be recomputed per
+            disturbance, not cached from the first scene.
+            """
+            out = []
+            for obj in _env.objs.values():             # only 6-DoF free-joint bodies can be pushed
+                try:
+                    addr = _env.sim.model.get_joint_qvel_addr(obj.joints[0])
+                except (AttributeError, IndexError, RuntimeError):
+                    continue
+                if isinstance(addr, tuple):
+                    a0, a1 = int(addr[0]), min(int(addr[1]), n)
+                    if a0 < n and a1 > a0:
+                        out.append((a0, a1))
+            return out
+
+        if not free_dofs(env, len(env.sim.data.qfrc_applied)):
+            raise SystemExit(f"{kind}: no free-joint objects to disturb (--adversarial-p needs a stacking/sorting task)")
+        base_call = robot.call
+
+        def disturbed_call(api, args, _call=base_call, _env=env, _rng=adv_rng,
+                           _p=adversarial_p, _force=adversarial_force,
+                           _steps=adversarial_steps, _count=disturbance_count):
+            r = _call(api, args)
+            if api == "release" and _rng.random() < _p:
+                qfrc = _env.sim.data.qfrc_applied
+                dofs = free_dofs(_env, len(qfrc))
+                for a0, a1 in dofs:
+                    qfrc[a0:a1] = 0.0
+                    hi = min(a0 + 3, a1)
+                    if hi > a0:
+                        qfrc[a0:hi] = _rng.normal(0.0, _force, hi - a0)
+                for _ in range(_steps):
+                    _env.sim.step()
+                for a0, a1 in dofs:                    # clear only the object DOFs we set
+                    qfrc[a0:a1] = 0.0
+                _env.sim.forward()
+                _count[0] += 1
+            return r
+        robot.call = disturbed_call
+
     delta_fn = None
     if memory == "evomem":
         import torch
@@ -307,6 +361,7 @@ def evaluate(ckpt: str, data: str, max_episodes: int | None = None, replay: bool
         if flt is not None and i not in flt:
             continue
         ep, m = episodes[i], meta[i]
+        disturbance_count[0] = 0
         reset_episode(env, p, kind, m["spec"], m["seed"])
         robot.reset_state()
         robot.record_frames = [] if record else None
@@ -344,7 +399,8 @@ def evaluate(ckpt: str, data: str, max_episodes: int | None = None, replay: bool
         r = dict(episode=keys[i], task_id=ep.task_id, seed=m["seed"], success=ok, api_calls=len(calls),
                  demo_api_calls=len(demo), aborted=aborted, invalid_calls=robot.invalid_calls,
                  sim_steps=p.t, frame0_err=frame_err, spec_is_self=spec_of[i] == i,
-                 spec_episode=spec_of[i] if spec_of[i] < len(episodes) else f"spec:{spec_of[i] - len(episodes)}")
+                 spec_episode=spec_of[i] if spec_of[i] < len(episodes) else f"spec:{spec_of[i] - len(episodes)}",
+                 disturbances=disturbance_count[0])
         if kind not in NTP_KINDS:
             r.update(n=int(m["spec"]["n"]), count=int(env.counts()["count"]), terms=env.success_terms())
         results.append(r)
@@ -359,6 +415,9 @@ def evaluate(ckpt: str, data: str, max_episodes: int | None = None, replay: bool
     summary = summarize(results, kind)
     summary.update(ckpt=ckpt, data=data, mode="replay" if replay else "model", merged=merged, pair=pair,
                    spec_data=spec_data, spec_fallbacks=sum(r["spec_is_self"] for r in results) if pair == "task" else 0,
+                   adversarial_p=adversarial_p, adversarial_force=adversarial_force,
+                   adversarial_steps=adversarial_steps, adversarial_seed=adversarial_seed,
+                   disturbances=sum(r["disturbances"] for r in results),
                    seconds=round(time.time() - t0, 1))
     if verbose:
         print(json.dumps(summary, indent=1))
@@ -402,6 +461,13 @@ def main(argv=None):
     ap.add_argument("--pair", choices=["self", "task"], default=None,
                     help="task spec: the episode's own demo, or another demo of the same task (default: as trained)")
     ap.add_argument("--spec-data", nargs="+", help="extra demos to draw same-task specs from (e.g. X_test_spec.h5)")
+    ap.add_argument("--adversarial-p", type=float, default=0.0,
+                    help="probability of a random force on the objects after each release (paper §VII-A)")
+    ap.add_argument("--adversarial-force", type=float, default=1.0,
+                    help="std-dev (N) of the applied translational force")
+    ap.add_argument("--adversarial-steps", type=int, default=25,
+                    help="sim steps to let the scene settle after a disturbance")
+    ap.add_argument("--adversarial-seed", type=int, default=0)
     args = ap.parse_args(argv)
     if not args.render:
         os.environ.setdefault("MUJOCO_GL", "egl")
@@ -412,7 +478,9 @@ def main(argv=None):
     evaluate(args.ckpt, args.data, args.max_episodes, args.replay, args.render, args.eop_threshold,
              args.api_budget, args.out, memory=memory, lag=lag,
              pair=args.pair, spec_data=args.spec_data,
-             episodes_filter=args.episode, record=args.record)
+             episodes_filter=args.episode, record=args.record,
+             adversarial_p=args.adversarial_p, adversarial_force=args.adversarial_force,
+             adversarial_steps=args.adversarial_steps, adversarial_seed=args.adversarial_seed)
 
 
 if __name__ == "__main__":

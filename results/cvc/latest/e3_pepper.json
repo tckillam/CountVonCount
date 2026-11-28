@@ -1,0 +1,207 @@
+{
+ "data": "/mnt/data/ramy/cvc/counting200/cvc_v3/pepper_val50.h5",
+ "lag": 25,
+ "episodes": 50,
+ "samples": 900,
+ "variants": [
+  "full",
+  "no_memory",
+  "no_history",
+  "no_deltas",
+  "no_states",
+  "memory_from_other_ep",
+  "spec_from_other_ep"
+ ],
+ "models": {
+  "pepper_cvc_r1.pt.best": {
+   "full": {
+    "acc/prog": 0.9755555555555555,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.49,
+    "acc/eop": 1.0
+   },
+   "no_memory": {
+    "acc/prog": 0.9544444444444444,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.49,
+    "acc/eop": 0.9444444444444444
+   },
+   "no_history": {
+    "acc/prog": 0.9722222222222222,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.49,
+    "acc/eop": 1.0
+   },
+   "no_deltas": {
+    "acc/prog": 0.8811111111111111,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.49,
+    "acc/eop": 1.0
+   },
+   "no_states": {
+    "acc/prog": 0.9266666666666666,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.49,
+    "acc/eop": 0.9477777777777778
+   },
+   "memory_from_other_ep": {
+    "acc/prog": 0.7866666666666666,
+    "acc/arg_obj": 0.990909090909091,
+    "acc/scope": 0.49,
+    "acc/eop": 0.8711111111111111
+   },
+   "spec_from_other_ep": {
+    "acc/prog": 0.9733333333333334,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.19,
+    "acc/eop": 1.0
+   }
+  },
+  "pepper_cvc_r2.pt.best": {
+   "full": {
+    "acc/prog": 0.9855555555555555,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.58,
+    "acc/eop": 1.0
+   },
+   "no_memory": {
+    "acc/prog": 0.9477777777777778,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.58,
+    "acc/eop": 1.0
+   },
+   "no_history": {
+    "acc/prog": 0.9855555555555555,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.58,
+    "acc/eop": 1.0
+   },
+   "no_deltas": {
+    "acc/prog": 0.9688888888888889,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.58,
+    "acc/eop": 1.0
+   },
+   "no_states": {
+    "acc/prog": 0.9677777777777777,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.58,
+    "acc/eop": 1.0
+   },
+   "memory_from_other_ep": {
+    "acc/prog": 0.8422222222222222,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.58,
+    "acc/eop": 0.9266666666666666
+   },
+   "spec_from_other_ep": {
+    "acc/prog": 0.9766666666666667,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.18,
+    "acc/eop": 1.0
+   }
+  },
+  "pepper_nodrop_r1.pt.best": {
+   "full": {
+    "acc/prog": 0.98,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.535,
+    "acc/eop": 1.0
+   },
+   "no_memory": {
+    "acc/prog": 0.6111111111111112,
+    "acc/arg_obj": 0.2727272727272727,
+    "acc/scope": 0.535,
+    "acc/eop": 0.7222222222222222
+   },
+   "no_history": {
+    "acc/prog": 0.9566666666666667,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.535,
+    "acc/eop": 0.9944444444444445
+   },
+   "no_deltas": {
+    "acc/prog": 0.9422222222222222,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.535,
+    "acc/eop": 0.9666666666666667
+   },
+   "no_states": {
+    "acc/prog": 0.6122222222222222,
+    "acc/arg_obj": 0.5509090909090909,
+    "acc/scope": 0.535,
+    "acc/eop": 0.7222222222222222
+   },
+   "memory_from_other_ep": {
+    "acc/prog": 0.6055555555555555,
+    "acc/arg_obj": 0.5981818181818181,
+    "acc/scope": 0.535,
+    "acc/eop": 0.7588888888888888
+   },
+   "spec_from_other_ep": {
+    "acc/prog": 0.9788888888888889,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.195,
+    "acc/eop": 1.0
+   }
+  },
+  "pepper_nodrop_r2.pt.best": {
+   "full": {
+    "acc/prog": 0.9766666666666667,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.495,
+    "acc/eop": 1.0
+   },
+   "no_memory": {
+    "acc/prog": 0.6111111111111112,
+    "acc/arg_obj": 0.2727272727272727,
+    "acc/scope": 0.495,
+    "acc/eop": 0.7222222222222222
+   },
+   "no_history": {
+    "acc/prog": 0.9166666666666666,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.495,
+    "acc/eop": 0.9755555555555555
+   },
+   "no_deltas": {
+    "acc/prog": 0.9233333333333333,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.495,
+    "acc/eop": 0.9888888888888889
+   },
+   "no_states": {
+    "acc/prog": 0.6133333333333333,
+    "acc/arg_obj": 0.28,
+    "acc/scope": 0.495,
+    "acc/eop": 0.7222222222222222
+   },
+   "memory_from_other_ep": {
+    "acc/prog": 0.6011111111111112,
+    "acc/arg_obj": 0.6181818181818182,
+    "acc/scope": 0.495,
+    "acc/eop": 0.6888888888888889
+   },
+   "spec_from_other_ep": {
+    "acc/prog": 0.9755555555555555,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.22,
+    "acc/eop": 1.0
+   }
+  },
+  "pepper_ntp_r1.pt.best": {
+   "full": {
+    "acc/prog": 0.9711111111111111,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.635,
+    "acc/eop": 1.0
+   },
+   "spec_from_other_ep": {
+    "acc/prog": 0.9222222222222223,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.185,
+    "acc/eop": 0.95
+   }
+  }
+ }
+}

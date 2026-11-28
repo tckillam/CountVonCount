@@ -1,55 +1,97 @@
-# Ablation plan — what affects CVC performance
+# Ablation study — what affects CVC performance
 
-Motivation: `docs/cvc_checkpoint_diagnosis.md` found that wave-1 CVC checkpoints use the memory as a
-shortcut (program/object decisions read from memory instead of state + demo), and the recipe-v2
+Motivation: the wave-1 checkpoint diagnosis (`tools/diagnose_cvc.py`) found that CVC models use the
+memory as a shortcut (program/object decisions read from memory instead of state + demo), and the recipe-v2
 training round changed several parameters at once. `results/latest_results.md` shows the corrected
 scale-up outcome: CVC wins decisively on ID counting (button n=3: 30/30 vs NTP 0/30) but loses on
-OOD counts, pepper, and the long-horizon sorting task. The ablations below isolate which parameter
-or mechanism is responsible. The colleague's `tools/diagnose_cvc.py` supplies the teacher-forced
-measurement (7 input ablations, `--positions`, `--first-step`); training ablations use
-`tools/run_pipeline.py`.
+OOD counts, pepper, and the long-horizon sorting task. The elected ablations isolate which parameter
+or mechanism is responsible. Teacher-forced measurement comes from `tools/diagnose_cvc.py`;
+trainings and closed-loop evals from `tools/run_ablations.py`; the component cross-analysis from
+`tools/ablation_e4.py`.
 
-## Questions
+## Scope
 
-1. **Does context/history dropout help or hurt?** Every scale-up CVC model used 0.15/0.15; there
-   is no no-dropout control on the 200-episode data. The shortcut fix was designed for sorting/stacking,
-   where memory should *not* replace the demo — for counting the memory *should* drive the count.
-2. **Does best-checkpoint selection matter?** `.best` vs final epoch (bowl r2 final spiked).
-3. **Is the shortcut gone?** Under `spec_from_other_ep`, a healthy model should collapse like NTP;
-   under `no_memory`, program accuracy should stay near 100% on NTP-kind tasks.
-4. **Which memory components carry the count signal?** `no_deltas` / `no_history` / `no_states`
-   on the new counting models, with per-`n` closed-loop rollout as the behavioural readout.
-5. **Does data scale substitute for memory?** 50-ep (wave 1) vs 200-ep (scale-up) NTP at n=3:
-   wave-1 NTP was 0/30; with 4× data NTP is still 0/30 on button but improves on pepper (r2 17/20).
-6. **Lag, pairing, disturbance**: secondary axes (lag 15/25/30, `pair=self`/`pair=task`, adversarial
-   eval-time forces) — requires new token caches / spec-demo wiring; schedule after E1–E4.
+Five experiments were elected and are the only ones in this round: **E1, E3, E7, E4, E6**. The
+best-vs-final checkpoint comparison and the lag grid were not elected and are dropped from the
+plan; fixed lags (counting 25, stacking/sorting 15) are kept with no re-probing.
 
-## Experiments (in priority order)
+| ID | Status | Question |
+|---|---|---|
+| **E1** | complete — 14 trainings + 22 closed-loop evals (incl. cleanup recipe-v2) | Does context/history dropout (0.15/0.15 vs 0/0) help or hurt, and on which tasks? |
+| **E3** | complete — 5/5 teacher-forced diagnosis files | Is the memory shortcut gone, and does the shortcut measure track the dropout arms? |
+| **E7** | complete — 5/5 teacher-forced component files | Which memory component carries the signal: rolling lag deltas, program history, or per-API-call album deltas? |
+| **E4** | complete — `e4_analysis.md` regenerated after all evals landed | Which memory component carries the count signal (component ablation × per-`n` rollout failures)? |
+| **E6** | complete — 12 `pair=task` + 12 adversarial evals | Does `pair=task` generalise, and how do NTP and CVC recover under eval-time adversarial forces? |
 
-| ID | Manipulation | Models / runs | Readouts | Cost |
-|---|---|---|---|---|
-| **E1** Dropout control | retrain CVC → `--context-dropout 0 --history-dropout 0` on the *same* 200-ep `cvc_v3` data; seeds 0/1, tasks button/bowl/pepper/sort/stack | 10 trainings × ~2 min | `diagnose_cvc.py` full + `spec_from_other_ep` + `no_memory`; closed-loop val50 + OOD (`.best` checkpoints) | ~1 h incl. evals |
-| **E2** Checkpoint selection | evaluate both `{ck}.pt` (final) and `{ck}.pt.best` for all 12 scale-up checkpoints | 24 evals (reuse existing `.best` evals3) | success by n, count error; count how many final epochs spiked | ~30 min |
-| **E3** Shortcut test on new models | `diagnose_cvc.py --ckpt checkpoints_v3/{task}_cvc_r{1,2}.pt.best --data cvc_v3/{task}_val50.h5 --lag 25 --ntp checkpoints_v3/{task}_ntp_r1.pt.best --positions --first-step` | 3 tasks × 2 seeds | the 7 ablation metrics; wrong-object classification; first-step program choice | ~20 min (GPU, offline HF env) |
-| **E4** Component ↔ counting | cross E3's `no_deltas`/`no_history`/`no_states` teacher-forced results against per-`n` rollout failures (n=1 vs n=3 on ID; n=2/4/5 on OOD) | analysis only | which component predicts count failures; does history saturation explain n=4/5 | ~15 min |
-| **E5** Lag grid (secondary) | train CVC at lags 15/30 on the 200-ep data (token caches must be generated at those lags) | 6 trainings + 12 evals | success by n vs lag; confirms the fixed-lag policy | few hours |
-| **E6** Pairing + adversarial (secondary) | `pair=task` evals with spec demos (no new collection for NTP-kind; counting pairs from train files); eval-time disturbance hook (paper §VII-A) | 12 + 12 evals | spec-layout generalization; recovery under perturbation | ~2 h + code |
+## Experiments
+
+### E1 — dropout A/B (training control)
+
+CVC retrained at `--context-dropout/--history-dropout` 0.15/0.15 (`drop`) and 0/0 (`nodrop`), two
+seeds per arm, `--clip-grad 1.0`, best-validation checkpoints (`.best`), `pair=self`:
+
+- counting (button/bowl/pepper): image-free `cvc_v3`, 200 train / 50 ID-val / 10 OOD episodes,
+  100 epochs, lag 25 — 6 trainings (the `drop` arm is the published `checkpoints_v3` models).
+- stacking/sorting: `cvc_v2` (1000/500 train episodes), 50 epochs, lag 15 — 8 trainings, both arms
+  fresh so the A/B is unconfounded by the wave-1 recipe.
+
+Closed-loop readouts: success overall and by `n`, mean count error, aborted/budget breakdown.
+Stacking/sorting use the first 50 test episodes for every arm (sort_test has 100).
+
+### E3 — teacher-forced shortcut test
+
+`tools/diagnose_cvc.py --positions --first-step --json-out` on 5 models per counting task (2 `drop`
+CVC, 2 `nodrop` CVC, 1 scale-up NTP) and 7 per NTP-kind task (4 fresh CVC, 2 wave-1 CVC, 1
+baseline NTP). Seven input variants: `full`, `no_memory`, `no_history`, `no_deltas`, `no_states`,
+`memory_from_other_ep`, `spec_from_other_ep`. Readouts: `acc/prog`, `acc/arg_obj`, `acc/scope`,
+`acc/eop`; wrong-object classification; first-step program choice. The NTP reference is scored on
+`full` + `spec_from_other_ep` only (it has no memory).
+
+### E7 — memory-component ablation (Tier A, teacher-forced)
+
+`tools/diagnose_cvc.py` gained two variants that split the previously combined `no_deltas`:
+`no_anchor_deltas` (rolling lag pairs `D(t−L,t)`, `D(t−2L,t−L)`, `D(t−3L,t−2L)`) and
+`no_album_deltas` (one album pair `D(k−L,k)` per primitive call end). Alongside `no_history`
+(16-entry program history) and the `no_memory` floor, these isolate the three components on the
+5 existing task sets using the existing checkpoints and cached validation samples — no training,
+no new data, no rollouts. `tools/run_e7.py` is a resumable state machine writing `e7_{task}.json`;
+it uses `--variants` to run only the 5 needed measurements. Inference-only: ~5 s per counting
+task, ~1–3 min for stacking/sorting.
+
+### E4 — component ↔ counting
+
+`tools/ablation_e4.py` crosses `no_deltas` / `no_history` / `no_states` teacher-forced accuracies
+against per-`n` closed-loop failures (ID n=1 vs n=3; OOD n=2/4/5), and assembles the E1/E3/E6
+tables into `e4_analysis.md` / `e4_analysis.json`. Runs last, after all eval artifacts exist.
+
+### E6 — pairing + adversarial
+
+- 12 `pair=task` evals: the 12 scale-up `.best` models on ID val50, spec demos drawn from the
+  matching `train200` file (0 self-fallbacks).
+- 12 adversarial evals: stacking/sorting, wave-1 CVC r1/r2 and baseline NTP, `p=0` control vs
+  `p=0.25` random force after each `release()` (paper §VII-A), 50 episodes each, seed 0.
 
 ## Protocol
 
-- Each training configuration: **≥ 2 seeds** (seed variance is large: wave-1 stacking 20%↔66%).
-- Always train and evaluate on the **same file format** (`cvc_v3`), with the checkpoint's stored
-  lag/memory read from `extra` (`ntp.rollout` does this automatically). Always use `.best`.
-- Report: teacher-forced `acc/prog`, `acc/arg_obj`, `acc/scope`, `acc/eop`; closed-loop success
-  overall and by `n`; mean count error; aborted/budget breakdown.
-- Acceptance checks for a recipe change: (a) `spec_from_other_ep` collapses object accuracy on
-  sorting (demo-dependence recovered), (b) `no_memory` keeps program accuracy ≈ 100% on NTP-kind
-  tasks, (c) ID counting n=3 ≥ 25/30 with count error ≈ 0.
-- Publish each accepted configuration's checkpoints and eval JSONs to HF; log raw results under
-  `results/cvc/latest/` (superseded generations move to `results/cvc/history/<commit>/`).
+- ≥ 2 seeds per configuration (seed variance is large: wave-1 stacking 20%↔66%).
+- Same file format for both arms, explicit `--memory/--lag/--pair`, `.best` checkpoints, fixed lags.
+- Every subprocess runs offline (`HF_TOKEN` unset, `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`,
+  `HF_HOME=$PWD/hf_cache`); outputs are validated then published atomically, so a restarted run
+  resumes without half-written artifacts.
+- Report: teacher-forced heads, closed-loop success overall and by `n`, mean count error, aborted
+  breakdown.
+- Results table: `results/latest_results.md` ("Ablation study"). Raw artifacts:
+  `/mnt/data/ramy/cvc/ablations/` on RS1; accepted generations move to `results/cvc/latest/` and
+  superseded ones to `results/cvc/history/<commit>/`.
 
-## Immediate next step
+## Notes on the run
 
-E1 is the decisive missing control: it is a pure A/B on the same 200-episode data, cheap to train,
-and answers whether the shortcut fix helped (sorting/stacking) at the cost of counting. E2–E4 can
-run on existing artifacts in parallel with E1's training. E5/E6 wait for E1's verdict.
+- Two transient failures were fixed and re-run: an early stage validator rejected the 5 E3 diagnosis
+  files (it demanded all 7 variants for the NTP reference), and the adversarial hook crashed on
+  sorting because `env.set_task()` rebuilds the model with a shorter `nv` while joint addresses were
+  cached from the first scene. Sorting `p=0.25` evals were retried by `tools/retry_adv_sort.py`; one
+  attempt was OOM-killed and relaunched once memory freed. All 64 ablation stages and both retry
+  stages are now `ok`.
+- E1's sorting `nodrop` rollouts are slow because those models frequently hit the API-call budget.
+- All artifacts are staged in `results/cvc/latest/` locally; HF uploads and the GitHub commit/push
+  are pending the user's approval.

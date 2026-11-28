@@ -1,0 +1,240 @@
+{
+ "summary": {
+  "kind": "press_button",
+  "episodes": 10,
+  "success_rate": 0.0,
+  "aborted": 10,
+  "success_by_n": {
+   "2": 0.0,
+   "4": 0.0,
+   "5": 0.0
+  },
+  "count_exact": 0.0,
+  "count_error_mean": -3.4,
+  "ckpt": "/mnt/data/ramy/cvc/ablations/checkpoints/button_nodrop_r1.pt.best",
+  "data": "/mnt/data/ramy/cvc/counting200/cvc_v3/button_ood.h5",
+  "mode": "model",
+  "merged": false,
+  "pair": "self",
+  "spec_data": null,
+  "spec_fallbacks": 0,
+  "adversarial_p": 0.0,
+  "adversarial_force": 1.0,
+  "adversarial_steps": 25,
+  "adversarial_seed": 0,
+  "disturbances": 0,
+  "seconds": 36.1
+ },
+ "episodes": [
+  {
+   "episode": "ep_00000",
+   "task_id": "press_button_button_2",
+   "seed": 9000,
+   "success": false,
+   "api_calls": 1,
+   "demo_api_calls": 7,
+   "aborted": "press_button did not return within 50 steps",
+   "invalid_calls": 0,
+   "sim_steps": 10,
+   "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 0,
+   "disturbances": 0,
+   "n": 2,
+   "count": 0,
+   "terms": {
+    "count_ok": false,
+    "home_ok": false
+   }
+  },
+  {
+   "episode": "ep_00001",
+   "task_id": "press_button_button_2",
+   "seed": 9001,
+   "success": false,
+   "api_calls": 1,
+   "demo_api_calls": 7,
+   "aborted": "press_button did not return within 50 steps",
+   "invalid_calls": 0,
+   "sim_steps": 30,
+   "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 1,
+   "disturbances": 0,
+   "n": 2,
+   "count": 0,
+   "terms": {
+    "count_ok": false,
+    "home_ok": false
+   }
+  },
+  {
+   "episode": "ep_00002",
+   "task_id": "press_button_button_4",
+   "seed": 9002,
+   "success": false,
+   "api_calls": 1,
+   "demo_api_calls": 11,
+   "aborted": "press_button did not return within 50 steps",
+   "invalid_calls": 0,
+   "sim_steps": 11,
+   "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 2,
+   "disturbances": 0,
+   "n": 4,
+   "count": 0,
+   "terms": {
+    "count_ok": false,
+    "home_ok": false
+   }
+  },
+  {
+   "episode": "ep_00003",
+   "task_id": "press_button_button_4",
+   "seed": 9003,
+   "success": false,
+   "api_calls": 1,
+   "demo_api_calls": 11,
+   "aborted": "press_button did not return within 50 steps",
+   "invalid_calls": 0,
+   "sim_steps": 23,
+   "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 3,
+   "disturbances": 0,
+   "n": 4,
+   "count": 0,
+   "terms": {
+    "count_ok": false,
+    "home_ok": false
+   }
+  },
+  {
+   "episode": "ep_00004",
+   "task_id": "press_button_button_2",
+   "seed": 9004,
+   "success": false,
+   "api_calls": 1,
+   "demo_api_calls": 7,
+   "aborted": "press_button did not return within 50 steps",
+   "invalid_calls": 0,
+   "sim_steps": 16,
+   "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 4,
+   "disturbances": 0,
+   "n": 2,
+   "count": 0,
+   "terms": {
+    "count_ok": false,
+    "home_ok": false
+   }
+  },
+  {
+   "episode": "ep_00005",
+   "task_id": "press_button_button_2",
+   "seed": 9005,
+   "success": false,
+   "api_calls": 1,
+   "demo_api_calls": 7,
+   "aborted": "press_button did not return within 50 steps",
+   "invalid_calls": 0,
+   "sim_steps": 20,
+   "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 5,
+   "disturbances": 0,
+   "n": 2,
+   "count": 0,
+   "terms": {
+    "count_ok": false,
+    "home_ok": false
+   }
+  },
+  {
+   "episode": "ep_00006",
+   "task_id": "press_button_button_4",
+   "seed": 9006,
+   "success": false,
+   "api_calls": 1,
+   "demo_api_calls": 11,
+   "aborted": "press_button did not return within 50 steps",
+   "invalid_calls": 0,
+   "sim_steps": 24,
+   "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 6,
+   "disturbances": 0,
+   "n": 4,
+   "count": 0,
+   "terms": {
+    "count_ok": false,
+    "home_ok": false
+   }
+  },
+  {
+   "episode": "ep_00007",
+   "task_id": "press_button_button_4",
+   "seed": 9007,
+   "success": false,
+   "api_calls": 1,
+   "demo_api_calls": 11,
+   "aborted": "press_button did not return within 50 steps",
+   "invalid_calls": 0,
+   "sim_steps": 8,
+   "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 7,
+   "disturbances": 0,
+   "n": 4,
+   "count": 0,
+   "terms": {
+    "count_ok": false,
+    "home_ok": false
+   }
+  },
+  {
+   "episode": "ep_00008",
+   "task_id": "press_button_button_5",
+   "seed": 9008,
+   "success": false,
+   "api_calls": 1,
+   "demo_api_calls": 13,
+   "aborted": "press_button did not return within 50 steps",
+   "invalid_calls": 0,
+   "sim_steps": 13,
+   "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 8,
+   "disturbances": 0,
+   "n": 5,
+   "count": 0,
+   "terms": {
+    "count_ok": false,
+    "home_ok": false
+   }
+  },
+  {
+   "episode": "ep_00009",
+   "task_id": "press_button_button_5",
+   "seed": 9009,
+   "success": false,
+   "api_calls": 1,
+   "demo_api_calls": 13,
+   "aborted": "press_button did not return within 50 steps",
+   "invalid_calls": 0,
+   "sim_steps": 31,
+   "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 9,
+   "disturbances": 0,
+   "n": 5,
+   "count": 0,
+   "terms": {
+    "count_ok": false,
+    "home_ok": false
+   }
+  }
+ ]
+}

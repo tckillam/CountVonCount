@@ -59,12 +59,13 @@
 - [x] **Counting scale-up**: 200 train / 50 ID-val / 10 OOD episodes per task; NTP and CVC ×2 seeds
   trained with `.best` checkpoints. CVC wins on ID counting (button n=3: 30/30 vs NTP 0/30);
   pepper and OOD remain weak.
-- [ ] **Ablation study** (`docs/ablation_plan.md`): E1 no-dropout control, E2 best-vs-final, E3
-  `tools/diagnose_cvc.py` shortcut test on scale-up models, E4 component ↔ counting, then lag /
-  pairing / adversarial axes. Start after the E1 verdict.
+- [x] **Ablation study** (`docs/ablation_plan.md`): E1 dropout A/B, E3 shortcut test, E7
+  memory-component (Tier A), E4 component ↔ counting, E6 `pair=task` + adversarial. E2
+  (best-vs-final) and the lag grid were not elected and are dropped. All 64 ablation stages plus
+  the cleanup recipe-v2 training/eval and the 2 retried sorting `p=0.25` evals are complete;
+  results in `results/latest_results.md`, artifacts in `results/cvc/latest/`. HF uploads and the
+  GitHub commit/push are staged pending approval.
 - [x] **Finalize docs + HF READMEs**: dataset/model repo READMEs, provenance matrix, results
   tables (`docs/training_and_eval.md`, `results/latest_results.md`), commit the docs batch +
   `tools/render_tokens.py`.
-- [ ] **Team coordination**: `datasets` tip `1c22f4c` is not merged into `ntp` (small conflicts in
-  `collect_memory.py` / `ntp_samples.py` — whoever merges resolves); flag that the executor
-  zero-step guard and the rollout memory extensions live in the baseline's files.
+- [ ] **Branch coordination**: `datasets` tip `1c22f4c` is not merged into `ntp`

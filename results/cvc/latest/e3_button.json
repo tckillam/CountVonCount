@@ -1,0 +1,207 @@
+{
+ "data": "/mnt/data/ramy/cvc/counting200/cvc_v3/button_val50.h5",
+ "lag": 25,
+ "episodes": 50,
+ "samples": 480,
+ "variants": [
+  "full",
+  "no_memory",
+  "no_history",
+  "no_deltas",
+  "no_states",
+  "memory_from_other_ep",
+  "spec_from_other_ep"
+ ],
+ "models": {
+  "button_cvc_r1.pt.best": {
+   "full": {
+    "acc/prog": 1.0,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.43636363636363634,
+    "acc/eop": 1.0
+   },
+   "no_memory": {
+    "acc/prog": 0.9375,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.43636363636363634,
+    "acc/eop": 0.9375
+   },
+   "no_history": {
+    "acc/prog": 1.0,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.43636363636363634,
+    "acc/eop": 1.0
+   },
+   "no_deltas": {
+    "acc/prog": 0.95,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.43636363636363634,
+    "acc/eop": 0.95
+   },
+   "no_states": {
+    "acc/prog": 1.0,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.43636363636363634,
+    "acc/eop": 1.0
+   },
+   "memory_from_other_ep": {
+    "acc/prog": 0.9166666666666666,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.43636363636363634,
+    "acc/eop": 0.91875
+   },
+   "spec_from_other_ep": {
+    "acc/prog": 0.9479166666666666,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.18181818181818182,
+    "acc/eop": 0.9479166666666666
+   }
+  },
+  "button_cvc_r2.pt.best": {
+   "full": {
+    "acc/prog": 1.0,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.5272727272727272,
+    "acc/eop": 1.0
+   },
+   "no_memory": {
+    "acc/prog": 0.9375,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.5272727272727272,
+    "acc/eop": 0.9375
+   },
+   "no_history": {
+    "acc/prog": 1.0,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.5272727272727272,
+    "acc/eop": 1.0
+   },
+   "no_deltas": {
+    "acc/prog": 0.8791666666666667,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.5272727272727272,
+    "acc/eop": 0.8791666666666667
+   },
+   "no_states": {
+    "acc/prog": 0.9958333333333333,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.5272727272727272,
+    "acc/eop": 0.9916666666666667
+   },
+   "memory_from_other_ep": {
+    "acc/prog": 0.9125,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.5272727272727272,
+    "acc/eop": 0.9145833333333333
+   },
+   "spec_from_other_ep": {
+    "acc/prog": 0.9541666666666667,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.23636363636363636,
+    "acc/eop": 0.9541666666666667
+   }
+  },
+  "button_nodrop_r1.pt.best": {
+   "full": {
+    "acc/prog": 1.0,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.44545454545454544,
+    "acc/eop": 1.0
+   },
+   "no_memory": {
+    "acc/prog": 0.79375,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.44545454545454544,
+    "acc/eop": 0.66875
+   },
+   "no_history": {
+    "acc/prog": 0.9854166666666667,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.44545454545454544,
+    "acc/eop": 0.98125
+   },
+   "no_deltas": {
+    "acc/prog": 0.9229166666666667,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.44545454545454544,
+    "acc/eop": 0.8895833333333333
+   },
+   "no_states": {
+    "acc/prog": 0.7708333333333334,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.44545454545454544,
+    "acc/eop": 0.8395833333333333
+   },
+   "memory_from_other_ep": {
+    "acc/prog": 0.6916666666666667,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.44545454545454544,
+    "acc/eop": 0.6166666666666667
+   },
+   "spec_from_other_ep": {
+    "acc/prog": 0.9833333333333333,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.21818181818181817,
+    "acc/eop": 0.9791666666666666
+   }
+  },
+  "button_nodrop_r2.pt.best": {
+   "full": {
+    "acc/prog": 1.0,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.37272727272727274,
+    "acc/eop": 1.0
+   },
+   "no_memory": {
+    "acc/prog": 0.5770833333333333,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.37272727272727274,
+    "acc/eop": 0.8583333333333333
+   },
+   "no_history": {
+    "acc/prog": 0.9895833333333334,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.37272727272727274,
+    "acc/eop": 0.9875
+   },
+   "no_deltas": {
+    "acc/prog": 0.9166666666666666,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.37272727272727274,
+    "acc/eop": 0.8791666666666667
+   },
+   "no_states": {
+    "acc/prog": 0.6041666666666666,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.37272727272727274,
+    "acc/eop": 0.9354166666666667
+   },
+   "memory_from_other_ep": {
+    "acc/prog": 0.6541666666666667,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.37272727272727274,
+    "acc/eop": 0.725
+   },
+   "spec_from_other_ep": {
+    "acc/prog": 0.9854166666666667,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.17272727272727273,
+    "acc/eop": 0.9833333333333333
+   }
+  },
+  "button_ntp_r1.pt.best": {
+   "full": {
+    "acc/prog": 0.9375,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.3090909090909091,
+    "acc/eop": 0.9375
+   },
+   "spec_from_other_ep": {
+    "acc/prog": 0.89375,
+    "acc/arg_obj": 1.0,
+    "acc/scope": 0.15454545454545454,
+    "acc/eop": 0.9020833333333333
+   }
+  }
+ }
+}

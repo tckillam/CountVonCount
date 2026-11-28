@@ -1,4 +1,4 @@
-"""Teacher-forced diagnosis of CVC checkpoints (inference only; see docs/cvc_checkpoint_diagnosis.md).
+"""Teacher-forced diagnosis of CVC checkpoints (inference only).
 
 Builds the validation samples exactly like training (StateEvolutionMemory driven over the logged timeline,
 delta tokens from the cvc_v1 file itself) and scores each checkpoint with one input changed at a time:
@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import json
 import os
 import sys
 
@@ -39,8 +40,8 @@ from ntp.evomem import (ALBUM_DELTA_SLOTS, ANCHOR_DELTA_SLOTS, HISTORY_SLOTS, ST
                         VALID_COL, StateEvolutionMemory, history_arg_ids)
 from ntp.train import _accumulate, _finish, compute_losses, load_checkpoint  # noqa: E402
 
-VARIANTS = ["full", "no_memory", "no_history", "no_deltas", "no_states", "memory_from_other_ep",
-            "spec_from_other_ep"]
+VARIANTS = ["full", "no_memory", "no_history", "no_deltas", "no_states",
+            "no_anchor_deltas", "no_album_deltas", "memory_from_other_ep", "spec_from_other_ep"]
 METRICS = ("acc/prog", "acc/arg_obj", "acc/scope", "acc/eop")
 
 
@@ -57,6 +58,12 @@ def ablate(samples, eps, stride, name, rng):
             c[list(HISTORY_SLOTS)] = 0
         elif name == "no_deltas":
             c[list(ANCHOR_DELTA_SLOTS + ALBUM_DELTA_SLOTS)] = 0
+        elif name == "no_anchor_deltas":
+            # rolling lag pairs D(t-L,t), D(t-2L,t-L), D(t-3L,t-2L)
+            c[list(ANCHOR_DELTA_SLOTS)] = 0
+        elif name == "no_album_deltas":
+            # one album pair D(k-L,k) per primitive call end
+            c[list(ALBUM_DELTA_SLOTS)] = 0
         elif name == "no_states":
             c[list(STATE_SLOTS)] = 0
         elif name == "memory_from_other_ep":
@@ -158,7 +165,12 @@ def main(argv=None):
     ap.add_argument("--first-step", action="store_true")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    ap.add_argument("--json-out", default=None,
+                    help="also write the teacher-forced scores as structured JSON (for the E4 analysis)")
+    ap.add_argument("--variants", nargs="+", default=None,
+                    help="run only these variants (default: all of VARIANTS); keeps RAM/time low")
     args = ap.parse_args(argv)
+    variants = args.variants or VARIANTS
 
     _, programs, extra = load_checkpoint(args.ckpt[0])
     stride = int(extra.get("spec_stride", 10))
@@ -175,30 +187,48 @@ def main(argv=None):
 
     rng = np.random.default_rng(args.seed)
     datasets = {}
-    for v in VARIANTS:
+    for v in variants:
         smp, n = (samples, len(samples)) if v == "full" else ablate(samples, eps, stride, v, rng)
         datasets[v] = NTPDataset(eps, smp, programs, stride)
         if v == "spec_from_other_ep":
             print(f"spec swapped for {n} of {len(samples)} samples (the rest have no same-length demo)")
 
     models = {os.path.basename(c): load_checkpoint(c)[0] for c in args.ckpt}
+    out_scores = {"data": args.data, "lag": args.lag, "episodes": len(eps), "samples": len(samples),
+                  "variants": variants, "models": {}}
     for k, m in models.items():
         print(f"== {k}")
-        for v in VARIANTS:
-            print(f"  {v:22s}", fmt(score(m, programs, datasets[v], args.device)))
+        out_scores["models"][k] = {}
+        for v in variants:
+            r = score(m, programs, datasets[v], args.device)
+            out_scores["models"][k][v] = {kk: float(vv) for kk, vv in r.items()}
+            print(f"  {v:22s}", fmt(r))
     if args.ntp:
         m, p2, _ = load_checkpoint(args.ntp)
         if [p.name for p in p2.programs] != [p.name for p in programs.programs]:
             raise SystemExit(f"{args.ntp}: program set differs from the CVC checkpoints")
-        models[os.path.basename(args.ntp)] = m
-        print(f"== NTP {os.path.basename(args.ntp)}")
+        k = os.path.basename(args.ntp)
+        models[k] = m
+        out_scores["models"][k] = {}
+        print(f"== NTP {k}")
         for v in ("full", "spec_from_other_ep"):
-            print(f"  {v:22s}", fmt(score(m, programs, datasets[v], args.device)))
+            if v not in datasets:
+                continue
+            r = score(m, programs, datasets[v], args.device)
+            out_scores["models"][k][v] = {kk: float(vv) for kk, vv in r.items()}
+            print(f"  {v:22s}", fmt(r))
 
     if args.positions:
         positions(models, programs, eps, samples, stride, args.device)
     if args.first_step:
         first_step(models, programs, eps, samples, stride, args.device)
+    if args.json_out:
+        os.makedirs(os.path.dirname(args.json_out) or ".", exist_ok=True)
+        tmp = args.json_out + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(out_scores, f, indent=1)
+        os.replace(tmp, args.json_out)
+        print(f"wrote {args.json_out}")
 
 
 if __name__ == "__main__":
