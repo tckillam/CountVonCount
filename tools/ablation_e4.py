@@ -95,7 +95,7 @@ def main():
                 report["e1"][f"{task}_r{r}_{split}"] = row
                 md.append(f"| {task} | {r} | {split} | {pct(row['hi'])} | {pct(row['lo'])} | "
                           f"{100 * row['delta']:+.0f} pp |")
-    md.append("\nStacking/sorting (fresh trainings at 100 epochs, both arms):\n")
+    md.append("\nStacking/sorting (fresh trainings at 50 epochs, both arms):\n")
     md.append("| task | seed | drop 0.15 | drop 0 | delta |\n|---|---|---|---|---|")
     for task in NTP_TASKS:
         for r in (1, 2):

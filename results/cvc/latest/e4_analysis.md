@@ -20,7 +20,7 @@ All runs: `.best` checkpoints, `pair=self` unless stated, fixed lags (counting 2
 | pepper | 2 | val50 | 72% | 48% | -24 pp |
 | pepper | 2 | ood | 40% | 20% | -20 pp |
 
-Stacking/sorting (fresh trainings at 100 epochs, both arms):
+Stacking/sorting (fresh trainings at 50 epochs, both arms):
 
 | task | seed | drop 0.15 | drop 0 | delta |
 |---|---|---|---|---|
