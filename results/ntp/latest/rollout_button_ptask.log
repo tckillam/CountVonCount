@@ -85,7 +85,7 @@
  },
  "count_exact": 0.4,
  "count_error_mean": 1.2,
- "ckpt": "checkpoints/button_ptask.pt",
+ "ckpt": "checkpoints/history/907bc86/button_ptask.pt",
  "data": "datasets/button_val.h5",
  "mode": "model",
  "merged": false,

@@ -4,7 +4,7 @@
   "episodes": 50,
   "success_rate": 0.94,
   "aborted": 0,
-  "ckpt": "checkpoints/cleanup_ptask.pt",
+  "ckpt": "checkpoints/history/907bc86/cleanup_ptask.pt",
   "data": "datasets/cleanup_test.h5",
   "mode": "model",
   "merged": true,

@@ -93,8 +93,8 @@ for t in stack sort cleanup; do
     --epochs 50 --out checkpoints/$t.pt
 done
 # NTP, pair=task (spec twins double the training data)
-python -m ntp.train --pair task --data $D/stack_train.h5 $D/stack_train_spec.h5 \
-  --val-data $D/stack_test.h5 $D/stack_test_spec.h5 --epochs 50 --out checkpoints/stack_ptask.pt
+python -m ntp.train --pair task --data $D/stack_train.h5 $D/history/907bc86/stack_train_spec.h5 \
+  --val-data $D/stack_test.h5 $D/history/907bc86/stack_test_spec.h5 --epochs 50 --out checkpoints/stack_ptask.pt
 # CVC, recipe-v2 (cvc_v1 files are their own delta-token source)
 python -m ntp.train --data cvc/stack_train.h5 --val-data cvc/stack_test.h5 \
   --epochs 50 --memory evomem --lag 15 --delta-cache cvc/stack_train.h5,cvc/stack_test.h5 \
@@ -105,6 +105,8 @@ for t in button bowl pepper; do
     --context-dropout 0.15 --history-dropout 0.15 --clip-grad 1.0 --out checkpoints/${t}_cvc.pt
 done
 ```
+
+Published NTP baselines are archived under `checkpoints/history/907bc86/` on HF `CSC2626/ntp`; the `--out` paths above are local training outputs.
 
 ## Delta-token lag choice (CVC only)
 

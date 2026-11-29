@@ -1,7 +1,7 @@
 """Sim rollout evaluation: run a trained NTP checkpoint in the MuJoCo env and report task success.
 
   uv run python -m ntp.rollout --ckpt checkpoints/stack.pt  --data datasets/stack_test.h5
-  uv run python -m ntp.rollout --ckpt checkpoints/button.pt --data datasets/button_val.h5
+  uv run python -m ntp.rollout --ckpt checkpoints/history/907bc86/button.pt --data datasets/history/907bc86/button_val.h5
   uv run python -m ntp.rollout --ckpt checkpoints/stack.pt  --data datasets/stack_test.h5 --replay   # adapter check
 
 For each episode in --data:

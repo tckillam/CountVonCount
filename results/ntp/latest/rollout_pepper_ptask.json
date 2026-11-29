@@ -11,7 +11,7 @@
   },
   "count_exact": 0.4,
   "count_error_mean": 3.3,
-  "ckpt": "checkpoints/pepper_ptask.pt",
+  "ckpt": "checkpoints/history/907bc86/pepper_ptask.pt",
   "data": "datasets/pepper_val.h5",
   "mode": "model",
   "merged": false,

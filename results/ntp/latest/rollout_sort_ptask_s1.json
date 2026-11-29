@@ -4,7 +4,7 @@
   "episodes": 100,
   "success_rate": 0.79,
   "aborted": 12,
-  "ckpt": "checkpoints/sort_ptask_s1.pt",
+  "ckpt": "checkpoints/history/907bc86/sort_ptask_s1.pt",
   "data": "datasets/sort_test.h5",
   "mode": "model",
   "merged": true,

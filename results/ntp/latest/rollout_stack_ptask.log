@@ -319,7 +319,7 @@
  "episodes": 50,
  "success_rate": 1.0,
  "aborted": 0,
- "ckpt": "checkpoints/stack_ptask.pt",
+ "ckpt": "checkpoints/history/907bc86/stack_ptask.pt",
  "data": "datasets/stack_test.h5",
  "mode": "model",
  "merged": true,

@@ -30,7 +30,7 @@ CVC wins decisively on In-Distribution (ID) counting (button n=3: 30/30 vs NTP 0
 | | Hugging Face |
 |---|---|
 | CVC datasets — 200/50/10 counting sets + NTP-kind 1:1 sets | [`CSC2626/cvc`](https://huggingface.co/datasets/CSC2626/cvc) |
-| Baseline NTP datasets | [`CSC2626/ntp`](https://huggingface.co/datasets/CSC2626/ntp) |
+| Baseline NTP datasets — 6 stack/sort/cleanup train+test sets; counting and spec sets archived under `history/907bc86/` | [`CSC2626/ntp`](https://huggingface.co/datasets/CSC2626/ntp) |
 | CVC checkpoints — 12 recipe-v2 models (2 seeds × 6 tasks); wave-1 archived under `checkpoints/history/401c484/` | [`CSC2626/cvc`](https://huggingface.co/CSC2626/cvc) |
 | Baseline NTP checkpoints | [`CSC2626/ntp`](https://huggingface.co/CSC2626/ntp) |
 
@@ -45,7 +45,8 @@ export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_HOME=$PWD/hf_cache
 
 ## Browse a dataset
 
-Download any `.h5` from the dataset repos above, then:
+Download any `.h5` from the dataset repos above.
+Counting `.h5` files come from `CSC2626/cvc`; `CSC2626/ntp` keeps the six stack/sort/cleanup train and test sets, with older counting and spec sets under `history/907bc86/`.
 
 ```bash
 python tools/browse_episode.py button_train.h5                      # list episodes

@@ -78,7 +78,7 @@ Small float differences can grow over long contact-rich episodes, so distributio
 
 | Repo | Files |
 |---|---|
-| HF `CSC2626/ntp` (dataset) | `stack/sort/cleanup_{train,test}.h5`, `button/bowl/pepper_{train,val}.h5` and `*_spec.h5` pair=task demos |
+| HF `CSC2626/ntp` (dataset) | `stack/sort/cleanup_{train,test}.h5` (6 files); counting sets and `*_spec.h5` pair=task demos archived under `history/907bc86/` |
 | HF `CSC2626/cvc` (dataset) | `stack/sort/cleanup_{train,test}.h5` (lag 15, merged), `button/bowl/pepper_{train,val,ood}.h5` (lag 25, 200/50/10 episodes), `history/401c484/` (archived 50-episode counting sets) and `results/latest/` (evaluation outputs) |
 | HF `CSC2626/cvc` (model) | 12 recipe-v2 checkpoints, with wave-1 checkpoints archived under `checkpoints/history/401c484/` |
 
