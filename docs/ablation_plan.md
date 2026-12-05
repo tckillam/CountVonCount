@@ -42,6 +42,8 @@ All studies reuse existing checkpoints and datasets, two seeds per configuration
 
 **Runs**: 12 trainings and 24 closed-loop evals, recipe-v2 dropout 0.15/0.15, lag 25, no new data (`tools/run_memory_components.py`). Primary metric is ID `val50` success split by count (n=1 vs n=3); teacher-forced accuracy does not discriminate. Report: `results/cvc/latest/e_memory_components.md`.
 
+**Conclusion**: program history alone is sufficient and matches full memory (100% ID val50 on both tasks); deltas alone are noisy, states alone fail. Numbers in `results/latest_results.md`.
+
 ## Run notes
 
 - Two transient failures were fixed and re-run: a stale stage validator rejected the shortcut-test files, and the adversarial hook crashed on sorting because `env.set_task()` rebuilds the model with a shorter `nv` while joint addresses were cached. One retry was OOM-killed and relaunched once memory freed. All 64 ablation stages and both retry stages finished cleanly.

@@ -1,0 +1,250 @@
+{
+ "summary": {
+  "kind": "lift_bowl",
+  "episodes": 10,
+  "success_rate": 0.4,
+  "aborted": 2,
+  "success_by_n": {
+   "2": 0.25,
+   "4": 1.0
+  },
+  "count_exact": 0.4,
+  "count_error_mean": 2.6,
+  "ckpt": "/mnt/data/ramy/cvc/memory_components/checkpoints/bowl_states_r1.pt.best",
+  "data": "/mnt/data/ramy/cvc/counting200/cvc_v3/bowl_ood.h5",
+  "mode": "model",
+  "merged": false,
+  "pair": "self",
+  "spec_data": null,
+  "spec_fallbacks": 0,
+  "adversarial_p": 0.0,
+  "adversarial_force": 1.0,
+  "adversarial_steps": 25,
+  "adversarial_seed": 0,
+  "disturbances": 0,
+  "seconds": 36.6,
+  "components": "states"
+ },
+ "episodes": [
+  {
+   "episode": "ep_00000",
+   "task_id": "lift_bowl_green_2",
+   "seed": 9000,
+   "success": true,
+   "api_calls": 10,
+   "demo_api_calls": 10,
+   "aborted": null,
+   "invalid_calls": 0,
+   "sim_steps": 163,
+   "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 0,
+   "disturbances": 0,
+   "n": 2,
+   "count": 2,
+   "terms": {
+    "count_ok": true,
+    "home_ok": true,
+    "bowl_down": true
+   }
+  },
+  {
+   "episode": "ep_00001",
+   "task_id": "lift_bowl_green_2",
+   "seed": 9001,
+   "success": false,
+   "api_calls": 20,
+   "demo_api_calls": 10,
+   "aborted": "max API calls 20 exceeded",
+   "invalid_calls": 0,
+   "sim_steps": 379,
+   "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 1,
+   "disturbances": 0,
+   "n": 2,
+   "count": 9,
+   "terms": {
+    "count_ok": false,
+    "home_ok": false,
+    "bowl_down": false
+   }
+  },
+  {
+   "episode": "ep_00002",
+   "task_id": "lift_bowl_blue_2",
+   "seed": 9002,
+   "success": false,
+   "api_calls": 20,
+   "demo_api_calls": 10,
+   "aborted": "max API calls 20 exceeded",
+   "invalid_calls": 0,
+   "sim_steps": 378,
+   "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 2,
+   "disturbances": 0,
+   "n": 2,
+   "count": 9,
+   "terms": {
+    "count_ok": false,
+    "home_ok": false,
+    "bowl_down": false
+   }
+  },
+  {
+   "episode": "ep_00003",
+   "task_id": "lift_bowl_blue_2",
+   "seed": 9003,
+   "success": true,
+   "api_calls": 10,
+   "demo_api_calls": 10,
+   "aborted": null,
+   "invalid_calls": 0,
+   "sim_steps": 307,
+   "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 3,
+   "disturbances": 0,
+   "n": 2,
+   "count": 2,
+   "terms": {
+    "count_ok": true,
+    "home_ok": true,
+    "bowl_down": true
+   }
+  },
+  {
+   "episode": "ep_00004",
+   "task_id": "lift_bowl_red_2",
+   "seed": 9004,
+   "success": false,
+   "api_calls": 16,
+   "demo_api_calls": 10,
+   "aborted": null,
+   "invalid_calls": 0,
+   "sim_steps": 294,
+   "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 4,
+   "disturbances": 0,
+   "n": 2,
+   "count": 5,
+   "terms": {
+    "count_ok": false,
+    "home_ok": true,
+    "bowl_down": true
+   }
+  },
+  {
+   "episode": "ep_00005",
+   "task_id": "lift_bowl_red_2",
+   "seed": 9005,
+   "success": false,
+   "api_calls": 20,
+   "demo_api_calls": 10,
+   "aborted": null,
+   "invalid_calls": 0,
+   "sim_steps": 361,
+   "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 5,
+   "disturbances": 0,
+   "n": 2,
+   "count": 7,
+   "terms": {
+    "count_ok": false,
+    "home_ok": true,
+    "bowl_down": true
+   }
+  },
+  {
+   "episode": "ep_00006",
+   "task_id": "lift_bowl_yellow_2",
+   "seed": 9006,
+   "success": false,
+   "api_calls": 14,
+   "demo_api_calls": 10,
+   "aborted": null,
+   "invalid_calls": 0,
+   "sim_steps": 243,
+   "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 6,
+   "disturbances": 0,
+   "n": 2,
+   "count": 4,
+   "terms": {
+    "count_ok": false,
+    "home_ok": true,
+    "bowl_down": true
+   }
+  },
+  {
+   "episode": "ep_00007",
+   "task_id": "lift_bowl_yellow_2",
+   "seed": 9007,
+   "success": false,
+   "api_calls": 14,
+   "demo_api_calls": 10,
+   "aborted": null,
+   "invalid_calls": 0,
+   "sim_steps": 259,
+   "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 7,
+   "disturbances": 0,
+   "n": 2,
+   "count": 4,
+   "terms": {
+    "count_ok": false,
+    "home_ok": true,
+    "bowl_down": true
+   }
+  },
+  {
+   "episode": "ep_00008",
+   "task_id": "lift_bowl_yellow_4",
+   "seed": 9010,
+   "success": true,
+   "api_calls": 14,
+   "demo_api_calls": 14,
+   "aborted": null,
+   "invalid_calls": 0,
+   "sim_steps": 235,
+   "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 8,
+   "disturbances": 0,
+   "n": 4,
+   "count": 4,
+   "terms": {
+    "count_ok": true,
+    "home_ok": true,
+    "bowl_down": true
+   }
+  },
+  {
+   "episode": "ep_00009",
+   "task_id": "lift_bowl_yellow_4",
+   "seed": 9011,
+   "success": true,
+   "api_calls": 14,
+   "demo_api_calls": 14,
+   "aborted": null,
+   "invalid_calls": 0,
+   "sim_steps": 240,
+   "frame0_err": 0.0,
+   "spec_is_self": true,
+   "spec_episode": 9,
+   "disturbances": 0,
+   "n": 4,
+   "count": 4,
+   "terms": {
+    "count_ok": true,
+    "home_ok": true,
+    "bowl_down": true
+   }
+  }
+ ]
+}

@@ -125,3 +125,24 @@ Stacking/sorting (50 test eps):
 | Sorting | NTP | 84% | 2% | 53 |
 
 **Conclusion**: random forces roughly halve success for both architectures; memory gives no robustness advantage.
+
+### Trained single-component memory (button + bowl)
+
+Closed-loop success on ID val50 and the 10-episode OOD sets, two seeds, `.best` checkpoints, recipe-v2 dropout 0.15/0.15, fixed lag 25.
+`all` = published full-memory CVC and `none` = published memory-less NTP, both existing controls on the same eval sets.
+Raw artifacts: `results/cvc/latest/mc_*.json`; assembled report: `results/cvc/latest/e_memory_components.md`.
+
+| Task | Arm | ID val50 r1 / r2 | n=3 r1 / r2 | OOD r1 / r2 |
+|---|---|---|---|---|
+| Button | states | 6 / 6% | 0 / 0% | 0 / 0% |
+| Button | deltas | 42 / 98% | 47 / 97% | 0 / 10% |
+| Button | history | **100 / 100%** | **100 / 100%** | 0 / 0% |
+| Button | all (CVC) | **100 / 100%** | **100 / 100%** | 0 / 0% |
+| Button | none (NTP) | 40 / 40% | 0 / 0% | 0 / 0% |
+| Bowl | states | 64 / 38% | 40 / 20% | 40 / 30% |
+| Bowl | deltas | 78 / 94% | 83 / 93% | 0 / 0% |
+| Bowl | history | **100 / 100%** | **100 / 100%** | 10 / 0% |
+| Bowl | all (CVC) | 86 / 100% | 80 / 100% | 0 / 0% |
+| Bowl | none (NTP) | 58 / 68% | 43 / 53% | 30 / 40% |
+
+**Conclusion**: program history alone is sufficient — 100% ID val50 on both tasks and both seeds, matching or beating full memory. Deltas alone are partially sufficient but noisy (button 42 / 98%); states alone fail the counting ambiguity (button 6%). The frozen DINOv3/DeltaTok stack is not needed for the ID counting win.
