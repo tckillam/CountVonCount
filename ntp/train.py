@@ -21,7 +21,7 @@ from torch.utils.data import DataLoader, WeightedRandomSampler
 
 from .data import (MERGE_KINDS, NTPDataset, build_samples, collate, find_reactive_ambiguities,
                    load_h5_episodes, load_h5_files, pair_spec_episodes)
-from .evomem import SlotProjection, StateEvolutionMemory, history_arg_ids
+from .evomem import COMPONENTS, SlotProjection, StateEvolutionMemory, history_arg_ids
 from .memory import NullMemory
 from .model import END, NTP, START, FeatureEncoder, NTPConfig, ObjectStateEncoder
 from .programs import ProgramSet, programs_from_episodes
@@ -265,6 +265,9 @@ def main(argv=None):
                     help="per-sample prob of zeroing the whole memory context (recipe-v2 shortcut fix)")
     ap.add_argument("--history-dropout", type=float, default=0.0,
                     help="per-sample prob of zeroing the 16 program-history slots")
+    ap.add_argument("--components", choices=["all", *COMPONENTS], default="all",
+                    help="keep one memory slot group active and zero the other two "
+                         "(single-component study; default: all three)")
     ap.add_argument("--clip-grad", type=float, default=1.0,
                     help="gradient-norm clip; 0 disables")
     ap.add_argument("--merge-moves", choices=["auto", "on", "off"], default="auto",
@@ -284,7 +287,7 @@ def main(argv=None):
     if args.memory == "evomem":
         arg_fn, n_arg_ids = history_arg_ids(programs)
         context_encoder = SlotProjection(state_dim=3 * len(obj_names), n_programs=len(programs),
-                                         n_arg_ids=n_arg_ids)
+                                         n_arg_ids=n_arg_ids, components=args.components)
         memory_kwargs = dict(n_objects=len(obj_names), program_ids=programs.id, arg_fn=arg_fn,
                              lag=args.lag)
         if args.delta_cache:
@@ -365,7 +368,8 @@ def main(argv=None):
                       clip_grad=args.clip_grad or 0.0)
     ckpt_extra = {"spec_stride": args.spec_stride, "merge_moves": merged, "pair": args.pair,
                   "seed": args.seed, "lag": args.lag, "memory": args.memory,
-                  "context_dropout": args.context_dropout, "history_dropout": args.history_dropout}
+                  "context_dropout": args.context_dropout, "history_dropout": args.history_dropout,
+                  "components": args.components}
     hist = train(model, programs, train_ds, cfg, val_ds,
                  best_path=f"{args.out}.best" if val_ds is not None else None,
                  ckpt_extra=ckpt_extra)

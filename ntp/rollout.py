@@ -259,6 +259,7 @@ def evaluate(ckpt: str, data: str, max_episodes: int | None = None, replay: bool
     from .train import load_checkpoint
 
     model, programs, extra = load_checkpoint(ckpt)
+    components = str(extra.get("components", "all"))
     stride = int(extra.get("spec_stride", 10))
     merged = bool(extra.get("merge_moves", False))     # checkpoints from before the merge: unmerged
     n_objects = model.obs_encoder.init_kwargs["n_objects"]
@@ -340,7 +341,9 @@ def evaluate(ckpt: str, data: str, max_episodes: int | None = None, replay: bool
         robot.call = disturbed_call
 
     delta_fn = None
-    if memory == "evomem":
+    # Single-component arms without deltas need no live DINOv3/DeltaTok: delta rows stay
+    # invalid and the projection zeroes them anyway.
+    if memory == "evomem" and components in ("all", "deltas"):
         import torch
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
         from tools.compute_delta_tokens import load_encoder, to_tensor
@@ -418,7 +421,7 @@ def evaluate(ckpt: str, data: str, max_episodes: int | None = None, replay: bool
                    adversarial_p=adversarial_p, adversarial_force=adversarial_force,
                    adversarial_steps=adversarial_steps, adversarial_seed=adversarial_seed,
                    disturbances=sum(r["disturbances"] for r in results),
-                   seconds=round(time.time() - t0, 1))
+                   seconds=round(time.time() - t0, 1), components=components)
     if verbose:
         print(json.dumps(summary, indent=1))
     if out:

@@ -1,8 +1,8 @@
 # Ablation study — what affects CVC performance
 
-CVC adds a memory to NTP so a policy can handle tasks whose next action depends on earlier steps — for example pressing a button exactly *n* times, where the count is never an observation. Two questions drove this round: does the recipe-v2 training change (dropout + best-checkpoint selection) actually help, and which part of the memory does the model use? Five studies were run; all are complete. Numbers are in `results/latest_results.md`.
+CVC adds a memory to NTP so a policy can handle tasks whose next action depends on earlier steps — for example pressing a button exactly *n* times, where the count is never an observation. Two questions drove this round: does the recipe-v2 training change (dropout + best-checkpoint selection) actually help, and which part of the memory does the model use? Five studies are complete; a sixth trains models that keep only one memory component. Numbers are in `results/latest_results.md`.
 
-All studies reuse existing checkpoints and datasets, two seeds per configuration, `.best` checkpoints and fixed lags (counting 25, stacking/sorting 15). Runs are offline and resumable (`tools/run_ablations.py`, `run_cleanup_v2.py`, `run_e7.py`, `retry_adv_sort.py`, `ablation_e4.py`).
+All studies reuse existing checkpoints and datasets, two seeds per configuration, `.best` checkpoints and fixed lags (counting 25, stacking/sorting 15). Runs are offline and resumable (`tools/run_ablations.py`, `run_cleanup_v2.py`, `run_e7.py`, `retry_adv_sort.py`, `ablation_e4.py`, `run_memory_components.py`).
 
 ## Studies
 
@@ -35,6 +35,12 @@ All studies reuse existing checkpoints and datasets, two seeds per configuration
 **What it does** — two eval-time stress tests. *Pairing* shows the model a demonstration from a different episode of the same task instead of its own. *Adversarial* applies a small random force to objects after each placement (`p=0` control vs `p=0.25`, paper §VII-A). **Why** — checks whether CVC generalises beyond the exact demo layout and whether its memory helps it recover from perturbations.
 
 **Conclusion**: button is invariant to the demo, but bowl/pepper collapse under a swapped demo; random forces roughly halve success for both architectures, with no advantage from memory. The NTP core policy is not capable to generalize well enough to these conditions and the added memory doesn't help in that regard.
+
+### Trained single-component memory
+
+**What it does** — train button and bowl models with one active memory component (`states`, `deltas` or `history`), two seeds each, then evaluate them on the same ID `val50` and OOD sets as the published full-memory models. Inactive slots are zeroed at training and eval, keeping the 1,089-value context and the parameter count fixed. **Why** — the inference-only component test measures reliance, not sufficiency; full-memory CVC and memory-less NTP results already exist as controls.
+
+**Runs**: 12 trainings and 24 closed-loop evals, recipe-v2 dropout 0.15/0.15, lag 25, no new data (`tools/run_memory_components.py`). Primary metric is ID `val50` success split by count (n=1 vs n=3); teacher-forced accuracy does not discriminate. Report: `results/cvc/latest/e_memory_components.md`.
 
 ## Run notes
 

@@ -59,6 +59,10 @@ HISTORY_SLOTS = tuple(range(N_ANCHOR + 2 * N_KEYFRAMES, N_SLOTS))
 STATE_SLOTS = ANCHOR_STATE_SLOTS + ALBUM_STATE_SLOTS
 DELTA_SLOTS = ANCHOR_DELTA_SLOTS + ALBUM_DELTA_SLOTS
 
+# The three independently trainable memory components (single-component study).
+COMPONENTS = ("states", "deltas", "history")
+COMPONENT_SLOTS = {"states": STATE_SLOTS, "deltas": DELTA_SLOTS, "history": HISTORY_SLOTS}
+
 
 # ------------------------------------------------------------------------------------------------
 # History argument ids
@@ -280,13 +284,26 @@ class SlotProjection(nn.Module):
     flatten to the 1,089-value context that `NTP` concatenates into the core's first layer.
 
     Construct as `NTP(cfg, obs_encoder, context_encoder=SlotProjection(...))`; the memory
-    side (`StateEvolutionMemory.read()`) supplies its input.
+    side (`StateEvolutionMemory.read()`) supplies its input. `components` keeps one slot group
+    active and zeroes the other two, so a model can be trained on that component alone.
+
+    Args:
+        components: `all` (default, the published recipe-v2 models) or one of `states`,
+            `deltas`, `history`. Inactive slots are zeroed in the projected context, valid
+            bits included, so the 1,089-value input and the parameter count stay unchanged.
     """
 
-    def __init__(self, state_dim: int, n_programs: int, n_arg_ids: int):
+    def __init__(self, state_dim: int, n_programs: int, n_arg_ids: int,
+                 components: str = "all"):
         super().__init__()
-        self.init_kwargs = dict(state_dim=state_dim, n_programs=n_programs, n_arg_ids=n_arg_ids)
+        if components not in ("all",) + COMPONENTS:
+            raise ValueError(f"unknown memory components {components!r}")
+        self.init_kwargs = dict(state_dim=state_dim, n_programs=n_programs,
+                                n_arg_ids=n_arg_ids, components=components)
         self.state_dim = state_dim
+        self.components = components
+        keep = set(range(N_SLOTS)) if components == "all" else set(COMPONENT_SLOTS[components])
+        self.inactive_slots = [i for i in range(N_SLOTS) if i not in keep]
         self.out_dim = CONTEXT_DIM
         self.state_proj = nn.Linear(state_dim, SLOT_VALUES - 1)
         self.delta_proj = nn.Linear(DELTA_DIM, SLOT_VALUES - 1)
@@ -320,4 +337,9 @@ class SlotProjection(nn.Module):
         ok = F.one_hot(hist[..., 2], 2).float()
         emb[:, list(HISTORY_SLOTS)] = torch.cat(
             [self.prog_emb(hist[..., 0]), self.arg_emb(hist[..., 1]), ok], -1)
-        return torch.cat([emb, valid], -1).flatten(1)                    # (B, 1,089)
+        out = torch.cat([emb, valid], -1)                                # (B, 33, 33)
+        if self.inactive_slots:
+            mask = out.new_ones((1, N_SLOTS, 1))
+            mask[:, self.inactive_slots, :] = 0
+            out = out * mask                                             # isolate one component
+        return out.flatten(1)                                            # (B, 1,089)
