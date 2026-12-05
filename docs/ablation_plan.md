@@ -1,6 +1,6 @@
 # Ablation study — what affects CVC performance
 
-CVC adds a memory to NTP so a policy can handle tasks whose next action depends on earlier steps — for example pressing a button exactly *n* times, where the count is never an observation. Two questions drove this round: does the recipe-v2 training change (dropout + best-checkpoint selection) actually help, and which part of the memory does the model use? Five studies are complete; a sixth trains models that keep only one memory component. Numbers are in `results/latest_results.md`.
+CVC adds a memory to NTP so a policy can handle tasks whose next action depends on earlier steps — for example pressing a button exactly *n* times, where the count is never an observation. Two questions drove this round: does the recipe-v2 training change (dropout + best-checkpoint selection) actually help, and which part of the memory does the model use? Six studies were run; all are complete. Numbers are in `results/latest_results.md`.
 
 All studies reuse existing checkpoints and datasets, two seeds per configuration, `.best` checkpoints and fixed lags (counting 25, stacking/sorting 15). Runs are offline and resumable (`tools/run_ablations.py`, `run_cleanup_v2.py`, `run_e7.py`, `retry_adv_sort.py`, `ablation_e4.py`, `run_memory_components.py`).
 
@@ -40,11 +40,11 @@ All studies reuse existing checkpoints and datasets, two seeds per configuration
 
 **What it does** — train button and bowl models with one active memory component (`states`, `deltas` or `history`), two seeds each, then evaluate them on the same ID `val50` and OOD sets as the published full-memory models. Inactive slots are zeroed at training and eval, keeping the 1,089-value context and the parameter count fixed. **Why** — the inference-only component test measures reliance, not sufficiency; full-memory CVC and memory-less NTP results already exist as controls.
 
-**Runs**: 12 trainings and 24 closed-loop evals, recipe-v2 dropout 0.15/0.15, lag 25, no new data (`tools/run_memory_components.py`). Primary metric is ID `val50` success split by count (n=1 vs n=3); teacher-forced accuracy does not discriminate. Report: `results/cvc/latest/e_memory_components.md`.
+**Runs**: 12 trainings and 24 closed-loop evals, recipe-v2 dropout 0.15/0.15, lag 25, no new data (`tools/run_memory_components.py`). Primary metric is ID `val50` success split by count (n=1 vs n=3); teacher-forced accuracy does not discriminate. Report: `results/cvc/latest/memory_component_ablation/e_memory_components.md`.
 
 **Conclusion**: program history alone is sufficient and matches full memory (100% ID val50 on both tasks); deltas alone are noisy, states alone fail. Numbers in `results/latest_results.md`.
 
 ## Run notes
 
-- Two transient failures were fixed and re-run: a stale stage validator rejected the shortcut-test files, and the adversarial hook crashed on sorting because `env.set_task()` rebuilds the model with a shorter `nv` while joint addresses were cached. One retry was OOM-killed and relaunched once memory freed. All 64 ablation stages and both retry stages finished cleanly.
-- Raw artifacts: `/mnt/data/ramy/cvc/ablations/` on RS1, mirrored into `results/cvc/latest/`.
+- Two transient failures were fixed and re-run: a stale stage validator rejected the shortcut-test files, and the adversarial hook crashed on sorting because `env.set_task()` rebuilds the model with a shorter `nv` while joint addresses were cached. One retry was OOM-killed and relaunched once memory freed. All 64 ablation stages, both retry stages and the 37 single-component stages finished cleanly.
+- Raw artifacts: `/mnt/data/ramy/cvc/ablations/` and `/mnt/data/ramy/cvc/memory_components/` on RS1, mirrored into `results/cvc/latest/` and `results/cvc/latest/memory_component_ablation/`.

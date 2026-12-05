@@ -58,6 +58,7 @@ The memory and its projection are shared, and only the token source changes.
 ## 7. What CVC changes
 
 CVC adds the 33-slot buffer, its driving protocol, frozen DINOv3 and DeltaTok, SlotProjection and the 1089-value context input.
+The single-component ablation keeps this layout and zeroes inactive slot groups in the projected context; see `docs/ablation_plan.md`.
 The NTP network, program vocabulary, scoping, training objective and interpreter are unchanged.
 Models are trained with context and history dropout of 0.15, gradient clipping, best-validation checkpointing, two seeds per task and fixed lags without re-probing.
 

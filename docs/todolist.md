@@ -60,10 +60,12 @@
   trained with `.best` checkpoints. CVC wins on ID counting (button n=3: 30/30 vs NTP 0/30);
   pepper and OOD remain weak.
 - [x] **Ablation study** (`docs/ablation_plan.md`): dropout A/B, shortcut test,
-  memory-component test, component ↔ counting, pairing + adversarial. The best-vs-final checkpoint
-  comparison and the lag grid were not elected and are dropped. All 64 ablation stages plus
-  the cleanup recipe-v2 training/eval and the 2 retried sorting `p=0.25` evals are complete;
-  results in `results/latest_results.md`, artifacts in `results/cvc/latest/`.
+  memory-component test, component ↔ counting, pairing + adversarial, trained single-component
+  memory. The best-vs-final checkpoint comparison and the lag grid were not elected and are
+  dropped. All 64 ablation stages, the cleanup recipe-v2 training/eval, the 2 retried sorting
+  `p=0.25` evals and the 37 single-component stages are complete; results in
+  `results/latest_results.md`, artifacts in `results/cvc/latest/` and
+  `results/cvc/latest/memory_component_ablation/`.
 - [x] **Finalize docs + HF READMEs**: dataset/model repo READMEs, provenance matrix, results
   tables (`docs/training_and_eval.md`, `results/latest_results.md`), commit the docs batch +
   `tools/render_tokens.py`.

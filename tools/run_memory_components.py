@@ -322,7 +322,9 @@ def build_report(md_path, js_path):
                          f"{100 * b[0]:.0f}% ID val50; full-memory CVC "
                          f"{', '.join(f'{100 * x:.0f}%' for x in full) or 'n/a'}.")
     lines += ["", "Teacher-forced accuracy does not discriminate here; ID n=3 is the decisive split.",
-              "Raw artifacts: `/mnt/data/ramy/cvc/memory_components/`.", ""]
+              "Eval artifacts: `results/cvc/latest/memory_component_ablation/` on GitHub and "
+              "`results/latest/memory_component_ablation/` on the `CSC2626/cvc` dataset repo.",
+              "Checkpoints: `latest/memory_component_ablation/` on the `CSC2626/cvc` model repo.", ""]
     with open(md_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
 

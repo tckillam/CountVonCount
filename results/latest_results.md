@@ -34,10 +34,9 @@ Raw records: `results/cvc/latest/evals3_*.json`.
 
 ## Ablation study
 
-Five studies: dropout A/B, teacher-forced shortcut test, memory-component test, component ↔
-counting, pairing + adversarial. Protocol: `docs/ablation_plan.md`; raw artifacts:
-`/mnt/data/ramy/cvc/ablations/` on RS1. All `.best` checkpoints, two seeds, `pair=self` unless
-stated.
+Six studies: dropout A/B, teacher-forced shortcut test, memory-component test, component ↔ counting, pairing + adversarial, trained single-component memory.
+Protocol: `docs/ablation_plan.md`; raw artifacts: `/mnt/data/ramy/cvc/ablations/` and `/mnt/data/ramy/cvc/memory_components/` on RS1.
+All `.best` checkpoints, two seeds, `pair=self` unless stated.
 
 ### Dropout A/B (0.15/0.15 vs 0/0)
 
@@ -130,7 +129,7 @@ Stacking/sorting (50 test eps):
 
 Closed-loop success on ID val50 and the 10-episode OOD sets, two seeds, `.best` checkpoints, recipe-v2 dropout 0.15/0.15, fixed lag 25.
 `all` = published full-memory CVC and `none` = published memory-less NTP, both existing controls on the same eval sets.
-Raw artifacts: `results/cvc/latest/mc_*.json`; assembled report: `results/cvc/latest/e_memory_components.md`.
+Raw artifacts: `results/cvc/latest/memory_component_ablation/mc_*.json`; assembled report: `results/cvc/latest/memory_component_ablation/e_memory_components.md`.
 
 | Task | Arm | ID val50 r1 / r2 | n=3 r1 / r2 | OOD r1 / r2 |
 |---|---|---|---|---|

@@ -107,6 +107,7 @@ done
 ```
 
 Published NTP baselines are archived under `checkpoints/history/907bc86/` on HF `CSC2626/ntp`; the `--out` paths above are local training outputs.
+The single-component study trains with `--components {states,deltas,history}`, which zeroes inactive memory slots at training and eval; arms without deltas skip the frozen vision encoder during rollout. Protocol: `docs/ablation_plan.md`.
 
 ## Delta-token lag choice (CVC only)
 

@@ -31,4 +31,5 @@ Closed-loop `env._check_success()`. `all` = published full-memory CVC, `none` = 
 - bowl: best single-component arm is `history` r2 at 100% ID val50; full-memory CVC 86%, 100%.
 
 Teacher-forced accuracy does not discriminate here; ID n=3 is the decisive split.
-Raw artifacts: `/mnt/data/ramy/cvc/memory_components/`.
+Eval artifacts: `results/cvc/latest/memory_component_ablation/` on GitHub and `results/latest/memory_component_ablation/` on the `CSC2626/cvc` dataset repo.
+Checkpoints: `latest/memory_component_ablation/` on the `CSC2626/cvc` model repo.

@@ -31,7 +31,7 @@ CVC wins decisively on In-Distribution (ID) counting (button n=3: 30/30 vs NTP 0
 |---|---|
 | CVC datasets — 200/50/10 counting sets + NTP-kind 1:1 sets | [`CSC2626/cvc`](https://huggingface.co/datasets/CSC2626/cvc) |
 | Baseline NTP datasets — 6 stack/sort/cleanup train+test sets; counting and spec sets archived under `history/907bc86/` | [`CSC2626/ntp`](https://huggingface.co/datasets/CSC2626/ntp) |
-| CVC checkpoints — 12 recipe-v2 models (2 seeds × 6 tasks); wave-1 archived under `checkpoints/history/401c484/` | [`CSC2626/cvc`](https://huggingface.co/CSC2626/cvc) |
+| CVC checkpoints — 12 recipe-v2 models (2 seeds × 6 tasks), 12 single-component ablation models under `latest/memory_component_ablation/`; wave-1 archived under `checkpoints/history/401c484/` | [`CSC2626/cvc`](https://huggingface.co/CSC2626/cvc) |
 | Baseline NTP checkpoints | [`CSC2626/ntp`](https://huggingface.co/CSC2626/ntp) |
 
 ## Setup
